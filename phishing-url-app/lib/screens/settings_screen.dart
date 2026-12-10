@@ -3,14 +3,19 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../theme/app_design.dart';
 import '../models/model_option.dart';
 import '../models/sensitivity_profile.dart';
+import '../widgets/api_address_dialog.dart';
 import '../widgets/app_content_width.dart';
+import '../widgets/app_footer.dart';
 import '../widgets/robot_rain_overlay.dart';
 
+import '../services/api_service.dart';
 import '../services/preferences_service.dart';
+import '../services/risk_notification_service.dart';
 import '../services/network_diagnostic_service.dart';
 import '../services/model_catalog_service.dart';
 import 'model_info_screen.dart';
@@ -44,17 +49,23 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _preferencesLoaded = false;
   bool _hapticAlerts = false;
+  bool _riskNotifications = false;
+  bool _changingRiskNotifications = false;
   bool _globalStorageEnabled = false;
   String _selectedModelId = PreferencesService.defaultModelId;
   List<ModelOption> _availableModels = const [];
+  int _modelLoadVersion = 0;
   bool _modelsLoading = true;
   String? _modelsError;
 
   final PreferencesService _preferencesService = PreferencesService();
+  final _riskNotificationService = RiskNotificationService();
+  late final AppLifecycleListener _lifecycleListener;
   final NetworkDiagnosticService _networkDiagnosticService =
       const NetworkDiagnosticService();
   final ModelCatalogService _modelCatalogService = ModelCatalogService();
 
+  int _networkTestVersion = 0;
   bool _isTestingConnection = false;
   bool _serverOnline = false;
   String _networkStatus = 'SIN PROBAR';
@@ -75,6 +86,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _globalStorageEnabled = widget.globalStorageEnabled;
+    _lifecycleListener = AppLifecycleListener(
+      onResume: _refreshRiskNotifications,
+    );
     _initializeScreen();
   }
 
@@ -88,6 +102,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
+    _lifecycleListener.dispose();
     _networkTypingTimer?.cancel();
     _networkRenderVersion.dispose();
     super.dispose();
@@ -103,6 +118,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final results = await Future.wait<dynamic>([
       _preferencesService.getHapticAlertsEnabled(),
       _preferencesService.getSelectedModelId(),
+      _riskNotificationsEnabled(),
     ]);
 
     if (!mounted) return;
@@ -111,11 +127,59 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _hapticAlerts = results[0];
       _globalStorageEnabled = widget.globalStorageEnabled;
       _selectedModelId = results[1] as String;
+      _riskNotifications = results[2] as bool;
       _preferencesLoaded = true;
     });
   }
 
+  Future<bool> _riskNotificationsEnabled() async =>
+      await _preferencesService.getRiskNotificationsEnabled() &&
+      await _riskNotificationService.isAllowed();
+
+  Future<void> _refreshRiskNotifications() async {
+    if (_changingRiskNotifications) return;
+    final enabled = await _riskNotificationsEnabled();
+    if (!mounted || _changingRiskNotifications) return;
+    setState(() => _riskNotifications = enabled);
+  }
+
+  Future<void> _setRiskNotifications(bool enabled) async {
+    if (_changingRiskNotifications) return;
+    setState(() => _changingRiskNotifications = true);
+    try {
+      if (enabled && !await _riskNotificationService.requestPermission()) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Permite las notificaciones en los ajustes del teléfono.',
+            ),
+            action: SnackBarAction(
+              label: 'Abrir ajustes',
+              onPressed: () {
+                openAppSettings();
+              },
+            ),
+          ),
+        );
+        return;
+      }
+      await _preferencesService.setRiskNotificationsEnabled(enabled);
+      if (mounted) setState(() => _riskNotifications = enabled);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No se pudo cambiar la preferencia de notificaciones.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _changingRiskNotifications = false);
+    }
+  }
+
   Future<void> _loadModels() async {
+    final version = ++_modelLoadVersion;
     if (mounted) {
       setState(() {
         _modelsLoading = true;
@@ -124,19 +188,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     try {
       final catalog = await _modelCatalogService.fetchModels();
+      if (!mounted || version != _modelLoadVersion) return;
       var selected = _selectedModelId;
       if (!catalog.models.any((model) => model.id == selected)) {
         selected = catalog.defaultModelId;
         await _preferencesService.setSelectedModelId(selected);
       }
-      if (!mounted) return;
+      if (!mounted || version != _modelLoadVersion) return;
       setState(() {
         _availableModels = catalog.models;
         _selectedModelId = selected;
         _modelsLoading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || version != _modelLoadVersion) return;
       setState(() {
         _modelsLoading = false;
         _modelsError = 'No fue posible consultar los modelos';
@@ -274,6 +339,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _testServerConnection() async {
     if (_isTestingConnection) return;
+    final version = ++_networkTestVersion;
 
     setState(() {
       _isTestingConnection = true;
@@ -290,9 +356,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _refreshNetworkConsole(forceRestart: true);
 
     final result = await _networkDiagnosticService.testConnection();
+    if (!mounted || version != _networkTestVersion) return;
+    _showConnectionResult(result);
+  }
 
-    if (!mounted) return;
+  Future<void> _editApiAddress() async {
+    final result = await showDialog<NetworkDiagnosticResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const ApiAddressDialog(),
+    );
+    if (!mounted || result == null) return;
 
+    _networkTestVersion++;
+    _showConnectionResult(result);
+    await _loadModels();
+  }
+
+  void _showConnectionResult(NetworkDiagnosticResult result) {
     setState(() {
       _isTestingConnection = false;
       _serverOnline = result.isOnline;
@@ -458,7 +539,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String title,
     required String subtitle,
     required bool value,
-    required ValueChanged<bool> onChanged,
+    required ValueChanged<bool>? onChanged,
   }) {
     final accentColor = value
         ? (isDark ? const Color(0xFF28DDB3) : const Color(0xFF118C73))
@@ -479,7 +560,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(AppDesign.radiusCard),
-          onTap: () => onChanged(!value),
+          onTap: onChanged == null ? null : () => onChanged(!value),
           child: Padding(
             padding: AppDesign.itemPadding,
             child: Row(
@@ -506,17 +587,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          style: TextStyle(
-                            color: _textColor(isDark),
-                            fontSize: AppDesign.fontSectionTitle,
-                            fontWeight: FontWeight.w800,
-                          ),
+                      Text(
+                        title,
+                        style: TextStyle(
+                          color: _textColor(isDark),
+                          fontSize: AppDesign.fontSectionTitle,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                       const SizedBox(height: AppDesign.gapXSmall),
@@ -646,107 +722,87 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
           const SizedBox(height: AppDesign.gapMedium),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(
-              AppDesign.gapCompact,
-              AppDesign.gapCompact,
-              AppDesign.gapCompact,
-              AppDesign.gapSmall,
-            ),
-            decoration: BoxDecoration(
-              color: accentColor.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(AppDesign.radiusControl),
-              border: Border.all(color: accentColor.withValues(alpha: 0.15)),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.tune_rounded, color: accentColor, size: 18),
-                    const SizedBox(width: AppDesign.gapSmall),
-                    Text(
-                      'NIVEL ${profile.label.toUpperCase()}',
-                      style: TextStyle(
-                        color: accentColor,
-                        fontSize: AppDesign.fontCaption,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.1,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppDesign.gapSmall),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<SensitivityProfile>(
-                    showSelectedIcon: false,
-                    expandedInsets: EdgeInsets.zero,
-                    segments: const [
-                      SensitivityProfile.passive,
-                      SensitivityProfile.balanced,
-                      SensitivityProfile.aggressive,
-                    ]
-                        .map(
-                          (item) => ButtonSegment<SensitivityProfile>(
-                            value: item,
-                            label: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                item.label.toUpperCase(),
-                                maxLines: 1,
-                                softWrap: false,
-                              ),
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    selected: {profile},
-                    onSelectionChanged: (selection) async {
-                      await widget.onSensitivityChanged(selection.first);
-                    },
-                    style: ButtonStyle(
-                      foregroundColor: WidgetStateProperty.resolveWith(
-                        (states) => states.contains(WidgetState.selected)
-                            ? accentColor
-                            : _subtleTextColor(isDark),
-                      ),
-                      backgroundColor: WidgetStateProperty.resolveWith(
-                        (states) => states.contains(WidgetState.selected)
-                            ? accentColor.withValues(alpha: 0.14)
-                            : Colors.transparent,
-                      ),
-                      side: WidgetStatePropertyAll(
-                        BorderSide(
-                          color: accentColor.withValues(alpha: 0.22),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final labelSize = MediaQuery.textScalerOf(context)
+                  .scale(AppDesign.fontCaption);
+              final minHorizontalWidth = 280 * labelSize / AppDesign.fontCaption;
+              final useVerticalLayout =
+                  constraints.maxWidth < minHorizontalWidth;
+
+              return SegmentedButton<SensitivityProfile>(
+                direction: useVerticalLayout ? Axis.vertical : Axis.horizontal,
+                showSelectedIcon: false,
+                expandedInsets: useVerticalLayout ? null : EdgeInsets.zero,
+                segments: const [
+                  SensitivityProfile.passive,
+                  SensitivityProfile.balanced,
+                  SensitivityProfile.aggressive,
+                ]
+                    .map(
+                      (item) => ButtonSegment<SensitivityProfile>(
+                        value: item,
+                        label: Text(
+                          item.label.toUpperCase(),
+                          textAlign: TextAlign.center,
                         ),
                       ),
-                      textStyle: const WidgetStatePropertyAll(
-                        TextStyle(
-                          fontSize: AppDesign.fontMicro,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      padding: const WidgetStatePropertyAll(
-                        EdgeInsets.symmetric(horizontal: AppDesign.gapXSmall),
-                      ),
-                      visualDensity: VisualDensity.compact,
+                    )
+                    .toList(),
+                selected: {profile},
+                onSelectionChanged: (selection) async {
+                  await widget.onSensitivityChanged(selection.first);
+                },
+                style: ButtonStyle(
+                  foregroundColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.selected)
+                        ? accentColor
+                        : _subtleTextColor(isDark),
+                  ),
+                  backgroundColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.selected)
+                        ? accentColor.withValues(alpha: 0.14)
+                        : Colors.transparent,
+                  ),
+                  side: WidgetStatePropertyAll(
+                    BorderSide(
+                      color: accentColor.withValues(alpha: 0.22),
                     ),
                   ),
+                  textStyle: const WidgetStatePropertyAll(
+                    TextStyle(
+                      fontSize: AppDesign.fontCaption,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  padding: const WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(horizontal: AppDesign.gapXSmall),
+                  ),
+                  visualDensity: VisualDensity.compact,
                 ),
-                const SizedBox(height: AppDesign.gapSmall),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
+              );
+            },
+          ),
+          const SizedBox(height: AppDesign.gapCompact),
+          Container(
+            padding: AppDesign.chipPadding,
+            decoration: BoxDecoration(
+              color: accentColor.withValues(alpha: 0.07),
+              borderRadius: BorderRadius.circular(AppDesign.radiusCompact),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline_rounded, color: accentColor, size: 18),
+                const SizedBox(width: AppDesign.gapSmall),
+                Expanded(
                   child: Text(
                     profile.shortDescription,
-                    maxLines: 1,
-                    softWrap: false,
+                    textAlign: TextAlign.justify,
                     style: TextStyle(
                       color: _subtleTextColor(isDark),
-                      fontSize: AppDesign.fontMicro,
+                      fontSize: AppDesign.fontCaption,
                       height: AppDesign.bodyLineHeight,
-                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -764,6 +820,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String title,
     required String subtitle,
     required VoidCallback onTap,
+    TextAlign subtitleAlignment = TextAlign.start,
   }) {
     final accentColor = _secondaryGlow(isDark);
     return Container(
@@ -809,7 +866,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const SizedBox(height: AppDesign.gapXSmall),
                       Text(
                         subtitle,
-                        textAlign: TextAlign.justify,
+                        textAlign: subtitleAlignment,
                         style: TextStyle(
                           color: _subtleTextColor(isDark),
                           fontSize: AppDesign.fontCaption,
@@ -985,7 +1042,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 fontWeight: FontWeight.w800,
               ),
             ),
-            const SizedBox(height: AppDesign.gapSmall),
+            const SizedBox(height: AppDesign.gapCompact),
             Row(
               children: [
                 if (selected.recommended) ...[
@@ -1013,7 +1070,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: AppDesign.gapSmall),
+            const SizedBox(height: AppDesign.gapCompact),
             Text(
               selected.description,
               textAlign: TextAlign.justify,
@@ -1129,13 +1186,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const _NetworkTerminalDot(color: Color(0xFFFFB020)),
                       const SizedBox(width: AppDesign.gapXSmall),
                       const _NetworkTerminalDot(color: Color(0xFF19F6A5)),
-                      const Spacer(),
-                      Text(
-                        'SYSTEM://NETWORK',
-                        style: TextStyle(
-                          color: _primaryGlow(isDark).withValues(alpha: 0.60),
-                          fontSize: AppDesign.fontMicro,
-                          letterSpacing: 1,
+                      const SizedBox(width: AppDesign.gapXSmall),
+                      Expanded(
+                        child: Text(
+                          'SYSTEM://NETWORK',
+                          textAlign: TextAlign.end,
+                          style: TextStyle(
+                            color: _primaryGlow(isDark).withValues(alpha: 0.60),
+                            fontSize: AppDesign.fontMicro,
+                            letterSpacing: 1,
+                          ),
                         ),
                       ),
                     ],
@@ -1230,47 +1290,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildBottomInfo(bool isDark) {
-    return Column(
-      children: [
-        const SizedBox(height: AppDesign.gapStandard),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.shield_outlined,
-              color: _primaryGlow(isDark),
-              size: AppDesign.footerIconSize,
-            ),
-            const SizedBox(width: AppDesign.footerIconGap),
-            Icon(
-              Icons.key_outlined,
-              color: _primaryGlow(isDark),
-              size: AppDesign.footerIconSize,
-            ),
-            const SizedBox(width: AppDesign.footerIconGap),
-            Icon(
-              Icons.fingerprint,
-              color: _primaryGlow(isDark),
-              size: AppDesign.footerIconSize,
-            ),
-          ],
-        ),
-        const SizedBox(height: AppDesign.gapContent),
-        Text(
-          '© 2026 Alejandro Mayró Lena',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: _primaryGlow(isDark),
-            fontSize: AppDesign.fontLabel,
-            letterSpacing: 2.0,
-          ),
-        ),
-        const SizedBox(height: AppDesign.gapLarge),
-      ],
     );
   }
 
@@ -1405,6 +1424,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           const SizedBox(height: AppDesign.gapBetweenCards),
                         ],
+                        if (RiskNotificationService.isSupported) ...[
+                          _buildSwitchCard(
+                            isDark: isDark,
+                            icon: Icons.notifications_outlined,
+                            title: 'Notificaciones de riesgo',
+                            subtitle: 'Avisos de phishing',
+                            value: _riskNotifications,
+                            onChanged: _changingRiskNotifications
+                                ? null
+                                : _setRiskNotifications,
+                          ),
+                          const SizedBox(height: AppDesign.gapBetweenCards),
+                        ],
                         _buildSwitchCard(
                           isDark: isDark,
                           icon: Icons.storage_rounded,
@@ -1431,13 +1463,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           subtitle: _selectedModel == null
                               ? 'Métricas, matriz de confusión, dataset y variables'
                               : 'Métricas y matriz de ${_selectedModel!.displayName}',
+                          subtitleAlignment: TextAlign.justify,
                           onTap: _openModelInfo,
                         ),
                         const SizedBox(height: AppDesign.gapBetweenSections),
                         _buildSectionTitle(isDark, 'DIAGNÓSTICO DE RED'),
+                        if (ApiConfig.canConfigureLocalAddress) ...[
+                          _buildNavigationCard(
+                            isDark: isDark,
+                            icon: Icons.dns_rounded,
+                            title: 'Configurar IP de la API',
+                            subtitle: ApiConfig.baseUrl,
+                            onTap: _editApiAddress,
+                          ),
+                          const SizedBox(height: AppDesign.gapBetweenCards),
+                        ],
                         _buildNetworkCard(isDark),
                         const SizedBox(height: AppDesign.gapCompact),
-                        _buildBottomInfo(isDark),
+                        const AppFooter(),
                       ],
                     ),
                   ),

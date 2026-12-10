@@ -3,12 +3,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/sensitivity_profile.dart';
 
 class PreferencesService {
+  static const _localApiAddressKey = 'localApiAddress';
   static const _themeKey = 'isDarkMode';
+  static const _riskNotificationsKey = 'riskNotificationsEnabled';
   static const _hapticAlertsKey = 'hapticAlertsEnabled';
   static const _globalStorageKey = 'globalStorageEnabled';
   static const _selectedModelKey = 'selectedPredictionModel';
   static const _sensitivityProfileKey = 'sensitivityProfile';
   static const defaultModelId = 'hybrid_ensemble';
+
+  Future<String?> getLocalApiAddress() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_localApiAddressKey);
+  }
+
+  Future<void> setLocalApiAddress(String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.setString(_localApiAddressKey, value)) {
+      throw StateError('No fue posible guardar la dirección de la API.');
+    }
+  }
 
   Future<bool> getIsDarkMode() async {
     final prefs = await SharedPreferences.getInstance();
@@ -28,6 +42,20 @@ class PreferencesService {
   Future<void> setHapticAlertsEnabled(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_hapticAlertsKey, value);
+  }
+
+  Future<bool> getRiskNotificationsEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_riskNotificationsKey) ?? false;
+  }
+
+  Future<void> setRiskNotificationsEnabled(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.setBool(_riskNotificationsKey, value)) {
+      throw StateError(
+        'No fue posible guardar la preferencia de notificaciones.',
+      );
+    }
   }
 
   Future<bool> getGlobalStorageEnabled() async {

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/sensitivity_profile.dart';
 import '../services/api_service.dart';
 import '../theme/app_design.dart';
+import 'swipe_dismissible_sheet.dart';
 
 String _newConversationId() {
   final timestamp = DateTime.now().microsecondsSinceEpoch;
@@ -29,6 +30,24 @@ class ChatbotConversationOverlay extends StatefulWidget {
   final Future<void> Function(SensitivityProfile) onSensitivityChanged;
   final bool globalStorageEnabled;
   final Future<void> Function(bool) onGlobalStorageChanged;
+
+  static VoidCallback? linkQuestionAction(
+    BuildContext context,
+    Uri link, {
+    String? scanReference,
+  }) {
+    final overlay =
+        context.findAncestorStateOfType<_ChatbotConversationOverlayState>();
+    return overlay == null
+        ? null
+        : () => overlay._showConversation(
+            draft: scanReference == null
+                ? 'Explica el riesgo de este enlace: $link'
+                : '¿Por qué el modelo dio este resultado?',
+            scanReference: scanReference,
+            scanDomain: scanReference == null ? null : link.host,
+          );
+  }
 
   @override
   State<ChatbotConversationOverlay> createState() =>
@@ -78,6 +97,9 @@ class _ChatbotConversationOverlayState
   String _conversationId = _newConversationId();
   Offset? _position;
   bool _isSending = false;
+  String? _scanReference;
+  String? _scanDomain;
+  final _conversationRevision = ValueNotifier<int>(0);
   late SensitivityProfile _activeSensitivityProfile;
 
   @override
@@ -115,6 +137,7 @@ class _ChatbotConversationOverlayState
   @override
   void dispose() {
     _textController.dispose();
+    _conversationRevision.dispose();
     super.dispose();
   }
 
@@ -129,11 +152,7 @@ class _ChatbotConversationOverlayState
     });
   }
 
-  Future<void> _sendMessage({
-    required BuildContext sheetContext,
-    required StateSetter updateSheet,
-    required ScrollController scrollController,
-  }) async {
+  Future<void> _sendMessage(ScrollController scrollController) async {
     final question = _textController.text.trim();
     if (question.isEmpty || _isSending) return;
 
@@ -143,10 +162,9 @@ class _ChatbotConversationOverlayState
         .toList();
 
     _textController.clear();
-    updateSheet(() {
-      _messages.add(_ChatMessage(role: 'user', content: question));
-      _isSending = true;
-    });
+    _messages.add(_ChatMessage(role: 'user', content: question));
+    _isSending = true;
+    _conversationRevision.value++;
     _scrollToBottom(scrollController);
 
     try {
@@ -154,8 +172,13 @@ class _ChatbotConversationOverlayState
         question,
         history: history,
         conversationId: _conversationId,
+        scanReference: _scanReference,
       );
       if (!mounted) return;
+      _scanReference = null;
+      if (reply.analysis?['url'] case final String url) {
+        _scanDomain = Uri.tryParse(url)?.host;
+      }
       final action = reply.action;
       if (action?['type'] == 'set_sensitivity') {
         final profile = SensitivityProfile.fromApiValue(
@@ -180,6 +203,10 @@ class _ChatbotConversationOverlayState
       );
     } catch (error) {
       if (!mounted) return;
+      if (error is ChatScanExpiredException) {
+        _scanReference = null;
+        _scanDomain = null;
+      }
       final cleanError =
           error.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
       _messages.add(
@@ -190,22 +217,36 @@ class _ChatbotConversationOverlayState
         ),
       );
     } finally {
-      if (mounted) _isSending = false;
-      if (sheetContext.mounted) {
-        updateSheet(() {});
+      if (mounted) {
+        _isSending = false;
+        _conversationRevision.value++;
         _scrollToBottom(scrollController);
       }
     }
   }
 
-  void _showConversation() {
+  void _showConversation({
+    String? draft,
+    String? scanReference,
+    String? scanDomain,
+  }) {
     FocusManager.instance.primaryFocus?.unfocus();
+    if (draft != null && !_isSending) {
+      _scanReference = scanReference;
+      _scanDomain = scanDomain;
+      _textController.value = TextEditingValue(
+        text: draft,
+        selection: TextSelection.collapsed(offset: draft.length),
+      );
+    }
     final scrollController = ScrollController();
 
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      enableDrag: false,
+      useSafeArea: true,
       builder: (sheetContext) {
         final mediaQuery = MediaQuery.of(sheetContext);
         final keyboardHeight = mediaQuery.viewInsets.bottom;
@@ -213,6 +254,7 @@ class _ChatbotConversationOverlayState
         final isLandscape = mediaQuery.orientation == Orientation.landscape;
 
         return SafeArea(
+          top: false,
           minimum: const EdgeInsets.all(AppDesign.gapSmall),
           child: AnimatedPadding(
             duration: const Duration(milliseconds: 180),
@@ -223,8 +265,8 @@ class _ChatbotConversationOverlayState
                 final heightFactor = keyboardVisible
                     ? 0.90
                     : isLandscape
-                        ? 0.90
-                        : 0.82;
+                    ? 0.90
+                    : 0.82;
                 final usableHeight = math.max(
                   0.0,
                   constraints.maxHeight - (AppDesign.gapStandard * 2),
@@ -233,71 +275,75 @@ class _ChatbotConversationOverlayState
                     .min(usableHeight, constraints.maxHeight * heightFactor)
                     .toDouble();
 
-                return StatefulBuilder(
-                  builder: (sheetContext, updateSheet) {
+                return ValueListenableBuilder<int>(
+                  valueListenable: _conversationRevision,
+                  builder: (sheetContext, _, _) {
                     return Align(
                       alignment: Alignment.bottomCenter,
+                      heightFactor: 1,
                       child: Container(
                         height: panelHeight,
                         margin: const EdgeInsets.all(AppDesign.gapSmall),
-                        decoration: BoxDecoration(
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.34),
-                              blurRadius: 28,
-                              spreadRadius: 4,
-                            ),
-                          ],
-                        ),
-                        child: Material(
-                          color: _panelColor,
-                          shape: RoundedRectangleBorder(
+                        child: SwipeDismissibleSheet(
+                          decoration: BoxDecoration(
+                            color: _panelColor,
                             borderRadius: BorderRadius.circular(
                               AppDesign.radiusDialog,
                             ),
-                            side: BorderSide(
+                            border: Border.all(
                               color: _secondaryColor.withValues(alpha: 0.65),
                               width: 1.4,
                             ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.34),
+                                blurRadius: 28,
+                                spreadRadius: 4,
+                              ),
+                            ],
                           ),
-                          clipBehavior: Clip.antiAlias,
-                          child: Column(
+                          expandBody: true,
+                          header: Column(
                             children: [
-                              _buildHeader(sheetContext, updateSheet),
+                              _buildHeader(sheetContext),
                               Divider(
                                 height: 1,
                                 color: _secondaryColor.withValues(alpha: 0.18),
                               ),
-                              Expanded(
-                                child: _messages.isEmpty
-                                    ? _buildEmptyState(
-                                        compact: keyboardVisible || isLandscape,
-                                      )
-                                    : ListView.builder(
-                                        controller: scrollController,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: AppDesign.gapStandard,
-                                          vertical: AppDesign.gapCompact,
-                                        ),
-                                        itemCount: _messages.length +
-                                            (_isSending ? 1 : 0),
-                                        itemBuilder: (context, index) {
-                                          if (index == _messages.length) {
-                                            return _buildTypingBubble();
-                                          }
-                                          return _buildMessageBubble(
-                                            _messages[index],
-                                          );
-                                        },
-                                      ),
-                              ),
-                              _buildComposer(
-                                sheetContext,
-                                updateSheet,
-                                scrollController,
-                              ),
                             ],
                           ),
+                          body: _messages.isEmpty
+                              ? CustomScrollView(
+                                  controller: scrollController,
+                                  physics: SwipeDismissibleSheet.scrollPhysics,
+                                  slivers: [
+                                    SliverFillRemaining(
+                                      hasScrollBody: false,
+                                      child: _buildEmptyState(
+                                        compact: keyboardVisible || isLandscape,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : ListView.builder(
+                                  controller: scrollController,
+                                  physics: SwipeDismissibleSheet.scrollPhysics,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppDesign.gapStandard,
+                                    vertical: AppDesign.gapCompact,
+                                  ),
+                                  itemCount:
+                                      _messages.length + (_isSending ? 1 : 0),
+                                  itemBuilder: (context, index) {
+                                    if (index == _messages.length) {
+                                      return _buildTypingBubble();
+                                    }
+                                    return _buildMessageBubble(
+                                      _messages[index],
+                                    );
+                                  },
+                                ),
+                          footer: _buildComposer(scrollController),
                         ),
                       ),
                     );
@@ -311,88 +357,124 @@ class _ChatbotConversationOverlayState
     ).whenComplete(scrollController.dispose);
   }
 
-  Widget _buildHeader(BuildContext context, StateSetter updateSheet) {
+  Widget _buildHeader(BuildContext context) {
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Anita',
+          style: TextStyle(
+            color: _primaryColor,
+            fontSize: AppDesign.fontSectionTitle,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 1,
+          ),
+        ),
+        Text(
+          'LinkShield AI',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: _subtleTextColor,
+            fontSize: AppDesign.fontCaption,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+
+    final modeBadge = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+      decoration: BoxDecoration(
+        color: _secondaryColor.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(AppDesign.radiusSmall),
+        border: Border.all(color: _secondaryColor.withValues(alpha: 0.25)),
+      ),
+      child: Text(
+        _activeSensitivityProfile.label.toUpperCase(),
+        style: TextStyle(
+          color: _secondaryColor,
+          fontSize: AppDesign.fontMicro,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+    );
+
+    const buttonDensity = VisualDensity(horizontal: -1);
+    final actions = [
+      if (_messages.isNotEmpty)
+        IconButton(
+          tooltip: 'Nueva conversación',
+          visualDensity: buttonDensity,
+          onPressed: _isSending
+              ? null
+              : () {
+                  _messages.clear();
+                  _conversationId = _newConversationId();
+                  _scanReference = null;
+                  _scanDomain = null;
+                  _textController.clear();
+                  _conversationRevision.value++;
+                },
+          icon: Icon(Icons.delete_sweep_outlined, color: _subtleTextColor),
+        ),
+      IconButton(
+        tooltip: 'Cerrar',
+        visualDensity: buttonDensity,
+        onPressed: () => Navigator.pop(context),
+        icon: Icon(Icons.close_rounded, color: _primaryColor),
+      ),
+    ];
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 16, 10, 14),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: _secondaryColor.withValues(alpha: 0.13),
-              borderRadius: BorderRadius.circular(AppDesign.radiusItem),
-            ),
-            child: Icon(
-              Icons.smart_toy_rounded,
-              color: _secondaryColor,
-              size: AppDesign.topBarActionIconSize,
-            ),
-          ),
-          const SizedBox(width: AppDesign.gapCompact),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Anita',
-                  style: TextStyle(
-                    color: _primaryColor,
-                    fontSize: AppDesign.fontSectionTitle,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1,
+      padding: const EdgeInsets.fromLTRB(16, 16, 6, 14),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scaledCaption =
+              MediaQuery.textScalerOf(context).scale(AppDesign.fontCaption);
+          final stackMode = constraints.maxWidth <
+                  (_messages.isNotEmpty ? 328 : 284) ||
+              scaledCaption > 15;
+          return Column(
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: _secondaryColor.withValues(alpha: 0.13),
+                      borderRadius: BorderRadius.circular(AppDesign.radiusItem),
+                    ),
+                    child: Icon(
+                      Icons.smart_toy_rounded,
+                      color: _secondaryColor,
+                      size: AppDesign.topBarActionIconSize,
+                    ),
+                  ),
+                  const SizedBox(width: AppDesign.gapSmall),
+                  Expanded(child: title),
+                  if (!stackMode) ...[
+                    const SizedBox(width: AppDesign.gapSmall),
+                    modeBadge,
+                  ],
+                  ...actions,
+                ],
+              ),
+              if (stackMode)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(
+                      top: AppDesign.gapXSmall,
+                      right: AppDesign.gapSmall,
+                    ),
+                    child: modeBadge,
                   ),
                 ),
-                Text(
-                  'LinkShield AI',
-                  style: TextStyle(
-                    color: _subtleTextColor,
-                    fontSize: AppDesign.fontCaption,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-            decoration: BoxDecoration(
-              color: _secondaryColor.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(AppDesign.radiusSmall),
-              border: Border.all(
-                color: _secondaryColor.withValues(alpha: 0.25),
-              ),
-            ),
-            child: Text(
-              _activeSensitivityProfile.label.toUpperCase(),
-              style: TextStyle(
-                color: _secondaryColor,
-                fontSize: AppDesign.fontMicro,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          const SizedBox(width: AppDesign.gapXSmall),
-          if (_messages.isNotEmpty)
-            IconButton(
-              tooltip: 'Nueva conversación',
-              onPressed: _isSending
-                  ? null
-                  : () {
-                      updateSheet(() {
-                        _messages.clear();
-                        _conversationId = _newConversationId();
-                      });
-                      _textController.clear();
-                    },
-              icon: Icon(Icons.delete_sweep_outlined, color: _subtleTextColor),
-            ),
-          IconButton(
-            tooltip: 'Cerrar',
-            onPressed: () => Navigator.pop(context),
-            icon: Icon(Icons.close_rounded, color: _primaryColor),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -523,6 +605,7 @@ class _ChatbotConversationOverlayState
             const SizedBox(height: AppDesign.gapSmall),
             Text(
               message.content,
+              textAlign: TextAlign.justify,
               style: TextStyle(
                 color: _textColor,
                 fontSize: AppDesign.fontBody,
@@ -731,6 +814,7 @@ class _ChatbotConversationOverlayState
                 Expanded(
                   child: Text(
                     recommendation,
+                    textAlign: TextAlign.justify,
                     style: TextStyle(
                       color: _textColor,
                       fontSize: AppDesign.fontCaption,
@@ -1004,6 +1088,7 @@ class _ChatbotConversationOverlayState
                   Expanded(
                     child: Text(
                       valueMeaning,
+                      textAlign: TextAlign.justify,
                       style: TextStyle(
                         color: _subtleTextColor,
                         fontSize: AppDesign.fontCaption,
@@ -1017,6 +1102,7 @@ class _ChatbotConversationOverlayState
             const SizedBox(height: AppDesign.gapRegular),
             Text(
               'Esta característica influye junto con las otras 24 variables del modelo.',
+              textAlign: TextAlign.justify,
               style: TextStyle(
                 color: _textColor.withValues(alpha: 0.78),
                 fontSize: AppDesign.fontMicro,
@@ -1048,6 +1134,7 @@ class _ChatbotConversationOverlayState
         ),
         child: Text(
           message.content,
+          textAlign: TextAlign.justify,
           style: TextStyle(
             color: _textColor,
             fontSize: AppDesign.fontBody,
@@ -1096,11 +1183,7 @@ class _ChatbotConversationOverlayState
     );
   }
 
-  Widget _buildComposer(
-    BuildContext sheetContext,
-    StateSetter updateSheet,
-    ScrollController scrollController,
-  ) {
+  Widget _buildComposer(ScrollController scrollController) {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
       decoration: BoxDecoration(
@@ -1111,32 +1194,58 @@ class _ChatbotConversationOverlayState
           ),
         ),
       ),
-      child: TextField(
-        controller: _textController,
-        enabled: !_isSending,
-        maxLines: 1,
-        textInputAction: TextInputAction.send,
-        onSubmitted: (_) => _sendMessage(
-          sheetContext: sheetContext,
-          updateSheet: updateSheet,
-          scrollController: scrollController,
-        ),
-        decoration: InputDecoration(
-          hintText: 'Tu pregunta',
-          hintMaxLines: 1,
-          prefixIcon: Icon(Icons.chat_bubble_outline, color: _subtleTextColor),
-          suffixIcon: IconButton(
-            tooltip: 'Enviar',
-            onPressed: _isSending
-                ? null
-                : () => _sendMessage(
-                      sheetContext: sheetContext,
-                      updateSheet: updateSheet,
-                      scrollController: scrollController,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_scanDomain != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppDesign.gapSmall),
+              child: Row(
+                children: [
+                  Icon(Icons.link_rounded, color: _secondaryColor, size: 16),
+                  const SizedBox(width: AppDesign.gapSmall),
+                  Expanded(
+                    child: Text(
+                      _scanDomain!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: _subtleTextColor,
+                        fontSize: AppDesign.fontCaption,
+                      ),
                     ),
-            icon: Icon(Icons.send_rounded, color: _secondaryColor),
+                  ),
+                ],
+              ),
+            ),
+          TextField(
+            controller: _textController,
+            enabled: !_isSending,
+            textAlign: TextAlign.justify,
+            minLines: 1,
+            maxLines: 3,
+            maxLength: 1000,
+            textInputAction: TextInputAction.send,
+            onSubmitted: (_) => _sendMessage(scrollController),
+            decoration: InputDecoration(
+              hintText: 'Tu pregunta',
+              counterText: '',
+              hintMaxLines: 1,
+              prefixIcon: Icon(
+                Icons.chat_bubble_outline,
+                color: _subtleTextColor,
+              ),
+              suffixIcon: IconButton(
+                tooltip: 'Enviar',
+                onPressed: _isSending
+                    ? null
+                    : () => _sendMessage(scrollController),
+                icon: Icon(Icons.send_rounded, color: _secondaryColor),
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

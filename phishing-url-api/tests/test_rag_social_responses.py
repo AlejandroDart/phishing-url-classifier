@@ -1,3 +1,8 @@
+import pytest
+
+from multiagent.agents.coordinator import CoordinatorAgent
+from multiagent.contracts import Intent
+from services.incident_guidance import incident_guidance
 from services.rag_service import RagService
 
 
@@ -118,3 +123,20 @@ def test_complete_process_explains_analysis_and_knowledge_routes():
     assert "RAG" in answer
     assert "Ollama" in answer
     assert "clasificador de URLs no se ejecuta" in answer
+
+
+@pytest.mark.parametrize(("question", "expected"), [
+    ("Ingresé mi clave en un enlace falso.", "Cambia inmediatamente"),
+    ("Ingresé el código de verificación en el sitio falso.", "revisa los accesos"),
+    ("Hice clic en el enlace pero no ingresé mi clave.", "Cierra la página"),
+    ("Autoricé una transferencia desde un sitio falso.", "Contacta ahora a tu banco"),
+    ("Abrí https://example.com y no di mi contraseña.", "Cierra la página"),
+])
+def test_incident_first_aid_takes_priority_over_prior_analysis(question, expected):
+    intent = CoordinatorAgent().identify_intent(question, has_previous_analysis=True)
+    assert intent == Intent.GENERAL_QUERY
+    assert expected in RagService().answer(question)["answer"]
+
+
+def test_negated_report_does_not_trigger_incident_response():
+    assert incident_guidance("No abrí el enlace ni ingresé mi clave.") is None

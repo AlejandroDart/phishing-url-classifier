@@ -1,6 +1,12 @@
+import re
+
 from flask import Blueprint, current_app, jsonify, request
 
-from multiagent.orchestrator import multiagent_enabled, multiagent_orchestrator
+from multiagent.orchestrator import (
+    ScanReferenceExpiredError,
+    multiagent_enabled,
+    multiagent_orchestrator,
+)
 from services.rag_service import OllamaUnavailableError, rag_service
 
 
@@ -58,6 +64,12 @@ def chat():
         return jsonify({"error": "model_id debe ser texto"}), 400
 
     sensitivity_profile = data.get("sensitivity_profile")
+    scan_reference = data.get("scan_reference")
+    if scan_reference is not None and (
+        not isinstance(scan_reference, str)
+        or not re.fullmatch(r"[0-9a-f]{32}", scan_reference)
+    ):
+        return jsonify({"error": "El contexto del análisis no es válido"}), 400
 
     try:
         if multiagent_enabled():
@@ -68,10 +80,13 @@ def chat():
                 store_global=store_global,
                 model_id=model_id,
                 sensitivity_profile=sensitivity_profile,
+                scan_reference=scan_reference,
             )
         else:
             result = rag_service.answer(question, history=history)
         return jsonify(result)
+    except ScanReferenceExpiredError as error:
+        return jsonify({"error": str(error)}), 409
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
     except OllamaUnavailableError as error:

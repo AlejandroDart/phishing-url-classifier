@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_design.dart';
 import '../widgets/app_content_width.dart';
+import '../widgets/app_footer.dart';
+import '../widgets/preview_scan_panels.dart';
 import '../widgets/robot_rain_overlay.dart';
 import 'package:vibration/vibration.dart';
 
@@ -16,12 +18,15 @@ import '../models/local_prediction.dart';
 import '../services/local_prediction_repository.dart';
 import '../utils/phishing_utils.dart';
 import '../services/preferences_service.dart';
+import '../services/risk_notification_service.dart';
 
 String label = '';
 double globalPercentage = 0.0;
 Color globalColor = const Color.fromRGBO(149, 196, 190, 1.0);
 String globalTitleMessage = '...';
 String globalMessage = '...';
+
+enum _ScanMode { url, message, qr }
 
 class MyHomePage extends StatefulWidget {
   const MyHomePage({
@@ -53,6 +58,7 @@ class MyHomePageState extends State<MyHomePage> {
   bool _autoScrollEnabledForCurrentScan = true;
   final GlobalKey _consoleSectionKey = GlobalKey();
 
+  _ScanMode _scanMode = _ScanMode.url;
   String _detectedURL = '';
   final TextEditingController _urlTextField = TextEditingController();
   final TextEditingController _chatbotTextController = TextEditingController();
@@ -110,6 +116,7 @@ class MyHomePageState extends State<MyHomePage> {
     _focusNode.unfocus();
 
     setState(() {
+      _scanMode = _ScanMode.url;
       _detectedURL = sharedUrl;
       _urlTextField.value = TextEditingValue(
         text: sharedUrl,
@@ -450,6 +457,9 @@ class MyHomePageState extends State<MyHomePage> {
         _scanProgressRender.value = 1.0;
 
         _setConsolePhase(4);
+        unawaited(
+          RiskNotificationService().notifyIfRiskDetected(label == 'phishing'),
+        );
 
         try {
           await _localPredictionRepository.insertPrediction(
@@ -989,29 +999,35 @@ class MyHomePageState extends State<MyHomePage> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Container(
-                        width: 62,
-                        height: 62,
-                        decoration: BoxDecoration(
-                          color: activeColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(
-                            AppDesign.radiusControl,
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Container(
+                            width: 62,
+                            height: 62,
+                            decoration: BoxDecoration(
+                              color: activeColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(
+                                AppDesign.radiusControl,
+                              ),
+                              border: Border.all(
+                                color: activeColor.withValues(alpha: 0.30),
+                              ),
+                            ),
+                            child: Icon(
+                              _isLoading
+                                  ? Icons.travel_explore_rounded
+                                  : Icons.radar_rounded,
+                              color: activeColor,
+                              size: AppDesign.actionIconSize,
+                            ),
                           ),
-                          border: Border.all(
-                            color: activeColor.withValues(alpha: 0.30),
-                          ),
-                        ),
-                        child: Icon(
-                          _isLoading
-                              ? Icons.travel_explore_rounded
-                              : Icons.radar_rounded,
-                          color: activeColor,
-                          size: AppDesign.actionIconSize,
                         ),
                       ),
                       const SizedBox(height: AppDesign.gapCompact),
                       Text(
                         _isLoading ? 'ANALIZANDO' : 'SISTEMA LISTO',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           color: activeColor,
                           fontSize: AppDesign.fontLabel,
@@ -1024,6 +1040,7 @@ class MyHomePageState extends State<MyHomePage> {
                         _isLoading
                             ? '${(progress * 100).round()}% COMPLETADO'
                             : 'ESCANEO URL',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           color: _subtleTextColor(isDark),
                           fontSize: AppDesign.fontMicro,
@@ -1211,32 +1228,35 @@ class MyHomePageState extends State<MyHomePage> {
   }
 
   Widget _buildActionButtons(bool isDark) {
-    return Row(
-      children: [
-        Expanded(
-          child: _ActionCard(
-            isDark: isDark,
-            icon: Icons.camera_alt_rounded,
-            label: 'ESCANEO VISUAL',
-            subtitle: 'CAPTURAR URL',
-            isPressed: _isPressedCamera,
-            onTap: () => methodCamera(context),
-            primaryColor: _primaryGlow(isDark),
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _ActionCard(
+              isDark: isDark,
+              icon: Icons.camera_alt_rounded,
+              label: 'ESCANEO VISUAL',
+              subtitle: 'CAPTURAR URL',
+              isPressed: _isPressedCamera,
+              onTap: () => methodCamera(context),
+              primaryColor: _primaryGlow(isDark),
+            ),
           ),
-        ),
-        const SizedBox(width: AppDesign.gapStandard),
-        Expanded(
-          child: _ActionCard(
-            isDark: isDark,
-            icon: Icons.memory_rounded,
-            label: 'ANÁLISIS IA',
-            subtitle: 'EJECUTAR MODELO',
-            isPressed: _isPressedIA,
-            onTap: () => methodPrediction(context),
-            primaryColor: _secondaryGlow(isDark),
+          const SizedBox(width: AppDesign.gapStandard),
+          Expanded(
+            child: _ActionCard(
+              isDark: isDark,
+              icon: Icons.memory_rounded,
+              label: 'ANÁLISIS IA',
+              subtitle: 'EJECUTAR MODELO',
+              isPressed: _isPressedIA,
+              onTap: () => methodPrediction(context),
+              primaryColor: _secondaryGlow(isDark),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1406,6 +1426,7 @@ class MyHomePageState extends State<MyHomePage> {
               border: Border.all(color: riskColor.withValues(alpha: 0.24)),
             ),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
@@ -1475,7 +1496,10 @@ class MyHomePageState extends State<MyHomePage> {
                   ),
                 ),
                 const SizedBox(height: AppDesign.gapSmall),
-                Row(
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: AppDesign.gapSmall,
+                  runSpacing: AppDesign.gapTiny,
                   children: [
                     Text(
                       'SEGURO',
@@ -1485,7 +1509,6 @@ class MyHomePageState extends State<MyHomePage> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const Spacer(),
                     const Text(
                       'PRECAUCIÓN',
                       style: TextStyle(
@@ -1494,7 +1517,6 @@ class MyHomePageState extends State<MyHomePage> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const Spacer(),
                     Text(
                       'CRÍTICO',
                       style: TextStyle(
@@ -1609,47 +1631,6 @@ class MyHomePageState extends State<MyHomePage> {
     );
   }
 
-  Widget _buildBottomInfo(bool isDark) {
-    return Column(
-      children: [
-        const SizedBox(height: AppDesign.gapStandard),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.shield_outlined,
-              color: _primaryGlow(isDark),
-              size: AppDesign.footerIconSize,
-            ),
-            const SizedBox(width: AppDesign.footerIconGap),
-            Icon(
-              Icons.key_outlined,
-              color: _primaryGlow(isDark),
-              size: AppDesign.footerIconSize,
-            ),
-            const SizedBox(width: AppDesign.footerIconGap),
-            Icon(
-              Icons.fingerprint,
-              color: _primaryGlow(isDark),
-              size: AppDesign.footerIconSize,
-            ),
-          ],
-        ),
-        const SizedBox(height: AppDesign.gapContent),
-        Text(
-          '© 2026 Alejandro Mayró Lena',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: _primaryGlow(isDark),
-            fontSize: AppDesign.fontLabel,
-            letterSpacing: 2.0,
-          ),
-        ),
-        const SizedBox(height: AppDesign.gapLarge),
-      ],
-    );
-  }
-
   Widget _buildBottomNavigation(bool isDark) {
     const selectedIndex = 0;
 
@@ -1713,6 +1694,26 @@ class MyHomePageState extends State<MyHomePage> {
     );
   }
 
+  Widget _buildScanModePicker() {
+    return SegmentedButton<_ScanMode>(
+      showSelectedIcon: false,
+      expandedInsets: EdgeInsets.zero,
+      segments: const [
+        ButtonSegment(value: _ScanMode.url, label: Text('URL')),
+        ButtonSegment(value: _ScanMode.message, label: Text('Mensaje')),
+        ButtonSegment(value: _ScanMode.qr, label: Text('QR')),
+      ],
+      selected: {_scanMode},
+      onSelectionChanged: (selection) {
+        _dismissKeyboard();
+        setState(() => _scanMode = selection.single);
+        if (_scrollController.hasClients) {
+          _scrollController.jumpTo(0);
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1733,6 +1734,13 @@ class MyHomePageState extends State<MyHomePage> {
                 Column(
                   children: [
                     _buildTopBar(isDark),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: AppDesign.gapSmall,
+                      ),
+                      child: AppContentWidth(child: _buildScanModePicker()),
+                    ),
                     Expanded(
                       child: NotificationListener<ScrollNotification>(
                         onNotification: (notification) {
@@ -1748,20 +1756,39 @@ class MyHomePageState extends State<MyHomePage> {
                         },
                         child: SingleChildScrollView(
                           controller: _scrollController,
+                          physics: const AlwaysScrollableScrollPhysics(),
                           keyboardDismissBehavior:
                               ScrollViewKeyboardDismissBehavior.onDrag,
                           padding: AppDesign.pagePadding,
                           child: AppContentWidth(
                             child: Column(
                               children: [
-                                _buildScannerSection(isDark),
-                                const SizedBox(height: AppDesign.gapLarge),
-                                _buildUrlInput(isDark),
-                                const SizedBox(height: AppDesign.gapLarge),
-                                _buildActionButtons(isDark),
-                                const SizedBox(height: AppDesign.gapLarge),
-                                _buildConsolePanel(isDark),
-                                _buildBottomInfo(isDark),
+                                Visibility(
+                                  visible: _scanMode == _ScanMode.url,
+                                  maintainState: true,
+                                  child: Column(
+                                    children: [
+                                      _buildScannerSection(isDark),
+                                      const SizedBox(height: AppDesign.gapLarge),
+                                      _buildUrlInput(isDark),
+                                      const SizedBox(height: AppDesign.gapLarge),
+                                      _buildActionButtons(isDark),
+                                      const SizedBox(height: AppDesign.gapLarge),
+                                      _buildConsolePanel(isDark),
+                                    ],
+                                  ),
+                                ),
+                                Visibility(
+                                  visible: _scanMode == _ScanMode.message,
+                                  maintainState: true,
+                                  child: const MessageScanPanel(),
+                                ),
+                                Visibility(
+                                  visible: _scanMode == _ScanMode.qr,
+                                  maintainState: true,
+                                  child: const QrScanPanel(),
+                                ),
+                                const AppFooter(),
                               ],
                             ),
                           ),
@@ -1959,7 +1986,7 @@ class _ActionCard extends StatelessWidget {
             onTap: onTap,
             borderRadius: BorderRadius.circular(AppDesign.radiusPanel),
             child: Container(
-              height: 156,
+              constraints: const BoxConstraints(minHeight: 156),
               padding: AppDesign.itemPadding,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -2030,8 +2057,6 @@ class _ActionCard extends StatelessWidget {
                   const Spacer(),
                   Text(
                     label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: isDark ? Colors.white : const Color(0xFF102030),
                       letterSpacing: 0.7,
@@ -2043,8 +2068,6 @@ class _ActionCard extends StatelessWidget {
                   const SizedBox(height: AppDesign.gapTiny),
                   Text(
                     subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: primaryColor,
                       letterSpacing: 0.8,

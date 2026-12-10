@@ -13,37 +13,40 @@
 
 ## Descripción
 
-Este módulo contiene la interfaz de LinkShield AI para Android, iOS y navegador. La aplicación permite ingresar o capturar una URL, seleccionar el modelo de inteligencia artificial, ajustar la sensibilidad operativa y consultar una explicación comprensible del resultado.
+La aplicación Flutter de LinkShield AI permite revisar URLs, mensajes y códigos QR en Android, iOS y web. El escáner presenta la clasificación de la API y los factores que influyen en cada resultado.
 
-La misma base de código adapta la persistencia y ciertos flujos a cada plataforma: SQLite se utiliza en Android e iOS, e IndexedDB en web.
+El historial local utiliza SQLite en Android e iOS e IndexedDB en el navegador.
 
-## Funcionalidades
+## Escáner
 
-- Escaneo manual de URLs.
-- Captura visual y extracción de enlaces mediante OCR.
-- Recepción de enlaces compartidos desde otras aplicaciones en Android. En iOS y web se puede pegar el enlace en el escáner.
-- Selección entre 14 modelos registrados en la API.
-- Perfiles de sensibilidad: agresivo, equilibrado y pasivo.
-- Resultado con probabilidad, etiqueta, umbral, modelo y factores principales.
-- Historial local persistente con filtros y detalle de explicabilidad.
-- Historial global cuando el usuario habilita el almacenamiento en servidor.
-- Dashboard de análisis y distribución de resultados.
-- Vista técnica del modelo, métricas, datos y matriz de confusión.
-- Temas claro y oscuro.
-- Asistente Anita para consultas, análisis y explicación conversacional.
-- Módulos educativos e interactivos de prevención.
-
-## Pantallas principales
-
-| Pantalla | Propósito |
+| Pestaña | Uso |
 |---|---|
-| Inicio | Ingreso de URL, acceso a cámara y análisis principal |
-| Captura visual | OCR, extracción y normalización del enlace detectado |
-| Estadísticas | Actividad, proporción de riesgo y análisis recientes |
-| Historial | Persistencia local, filtros y detalle explicable |
-| Configuración | Modelo, sensibilidad, almacenamiento, tema y preferencias |
-| Información del modelo | Métricas, dataset, matriz de confusión y variables |
-| Anita | Interacción con el sistema multiagente y la base de conocimiento |
+| **URL** | Escribe, pega o captura un enlace mediante OCR. En Android también puedes enviarlo a LinkShield desde el menú Compartir. |
+| **Mensaje** | Pega un SMS, correo o WhatsApp. La aplicación extrae los enlaces únicos, envía cada URL a la API y muestra el dominio, el resultado y el resumen de Anita. |
+| **QR** | La ilustración muestra cómo encuadrar un código. Abre la cámara, revisa el dominio leído y usa **Analizar destino** para consultarlo en la API. |
+
+Las tres pestañas comparten el desplazamiento y el pie de página. En **Mensaje** y **QR**, el botón **Limpiar** restablece el formulario y sus resultados.
+
+## Funciones de apoyo
+
+| Pantalla | Función |
+|---|---|
+| **Dashboard** | Consulta la actividad, la proporción de riesgo y los análisis recientes almacenados en el servidor. |
+| **Historial** | Filtra los análisis guardados y abre su detalle. El botón **Copiar resumen** copia el dominio, la clasificación, la probabilidad y la fecha. |
+| **Configuración** | Elige entre 14 modelos y ajusta sensibilidad, tema, almacenamiento y alertas de riesgo. |
+| **Información del modelo** | Revisa métricas, matriz de confusión, datos utilizados y las variables del modelo. |
+| **Anita** | Consulta cómo interpretar un resultado o qué hacer ante un incidente. Desde un resultado de Mensaje o QR puedes abrir a Anita con el contexto del enlace. |
+| **Videojuegos** | Practica con un quiz de ciberseguridad y una sopa de letras. |
+
+## Compatibilidad
+
+| Función | Android | iOS | Web |
+|---|---|---|---|
+| QR por cámara | Con permiso de cámara | Con permiso de cámara en iPhone | En navegadores compatibles con acceso a cámara |
+| OCR | Captura visual | Captura visual | Selección de imagen y captura en navegadores compatibles |
+| Recepción desde el menú Compartir | Disponible | Pegar en el escáner | Pegar en el escáner |
+| Alertas de riesgo | Optativas | Optativas | Resultado en pantalla |
+| Historial local | SQLite | SQLite | IndexedDB |
 
 ## Estructura
 
@@ -74,16 +77,18 @@ La URL del backend y la clave se inyectan durante la compilación mediante `dart
 
 | Variable | Ejemplo local | Descripción |
 |---|---|---|
-| `API_BASE_URL` | `http://127.0.0.1:5000` | Dirección de la API Flask |
+| `API_BASE_URL` | `http://127.0.0.1:5058` | Dirección de la API Flask |
 | `API_KEY` | `CLAVE_LOCAL` | Credencial compartida con el backend |
 
 Sin configuración se usa `http://127.0.0.1:5000` y no se incluye ninguna clave. No guardes claves reales en el repositorio ni uses una credencial de producción en una compilación distribuida.
+
+En las compilaciones móviles de depuración y perfil, **Configuración → Configurar IP de la API** permite cambiar el servidor desde la aplicación. La compilación móvil de distribución utiliza una dirección HTTPS configurada al compilar.
 
 ## Ejecución
 
 ### Preparar dependencias
 
-```powershell
+```bash
 cd phishing-url-app
 flutter pub get
 ```
@@ -93,49 +98,41 @@ flutter pub get
 Con Xcode y CocoaPods configurados, abre un simulador o conecta un iPhone. Ejecuta desde este módulo:
 
 ```bash
-flutter pub get
 flutter devices
 flutter run -d ID_IOS --dart-define-from-file=.vscode/api.local.json
 ```
 
-El iPhone debe poder llegar a la API. Configura su dirección en `api.local.json` y usa un certificado HTTPS confiable para la distribución. En una prueba de red local, iOS solicita autorización para acceder al servidor. La cámara se prueba en un iPhone físico.
+Usa la dirección local del Mac en el simulador. En un iPhone físico, utiliza la IP del servidor en la red de pruebas y concede los permisos de red local y cámara que correspondan.
 
 ### Navegador
 
-```powershell
-flutter run -d chrome `
-  --dart-define=API_BASE_URL=http://127.0.0.1:5000 `
-  --dart-define=API_KEY=CLAVE_LOCAL
+```bash
+flutter run -d chrome --dart-define-from-file=.vscode/api.local.json
 ```
 
 El escaneo visual permite seleccionar una imagen y ofrece captura en los navegadores móviles que la admiten. La lectura se ejecuta dentro del navegador. El primer uso carga el motor y el idioma OCR desde jsDelivr. El cliente usa la compilación JavaScript de Flutter Web.
 
 ### Servidor web en la red local
 
-```powershell
-flutter run -d web-server --release `
-  --web-hostname=0.0.0.0 --web-port=8005 `
-  --dart-define=API_BASE_URL=http://IP_DEL_EQUIPO:5000 `
-  --dart-define=API_KEY=CLAVE_LOCAL
+```bash
+flutter run -d web-server --release --web-hostname=0.0.0.0 --web-port=8005 --dart-define-from-file=.vscode/api.local.json
 ```
+
+Configura en la API el origen web exacto y una dirección accesible desde el navegador. Para usar la cámara desde otro equipo, sirve el cliente web mediante HTTPS.
 
 ### Android
 
-```powershell
+```bash
 flutter devices
-flutter run -d ID_DEL_DISPOSITIVO `
-  --dart-define=API_BASE_URL=http://IP_DEL_EQUIPO:5000 `
-  --dart-define=API_KEY=CLAVE_LOCAL
+flutter run -d ID_DEL_DISPOSITIVO --dart-define-from-file=.vscode/api.local.json
 ```
 
-El dispositivo Android y el servidor deben poder comunicarse por la red. `127.0.0.1` dentro del teléfono apunta al propio teléfono, no al equipo que ejecuta Flask.
+Usa `http://10.0.2.2:5058` si ejecutas Flask en el equipo anfitrión y pruebas en el emulador de Android. En un teléfono físico, utiliza la IP del servidor en la red de pruebas.
 
 Para generar un APK instalable de pruebas con la API local, utiliza el modo depuración:
 
-```powershell
-flutter build apk --debug `
-  --dart-define=API_BASE_URL=http://IP_DEL_EQUIPO:5000 `
-  --dart-define=API_KEY=CLAVE_LOCAL
+```bash
+flutter build apk --debug --dart-define-from-file=.vscode/api.local.json
 ```
 
 HTTP se permite en Android solo en los modos `debug` y `profile`. Úsalos únicamente en una red de pruebas. El modo `release` requiere una URL HTTPS.
@@ -144,12 +141,13 @@ HTTP se permite en Android solo en los modos `debug` y `profile`. Úsalos única
 
 ```mermaid
 flowchart LR
-    I["URL manual, compartida u OCR"] --> N["Normalización"]
+    I["URL, Mensaje o QR"] --> N["Extracción y validación"]
     N --> P["Preferencias<br/>modelo y sensibilidad"]
     P --> API["POST /predict"]
     API --> R["Resultado explicable"]
-    R --> L["Historial local"]
-    R -->|"Consentimiento activo"| G["Historial global"]
+    R --> U["Resultado individual o por enlace"]
+    R -->|"Escáner URL"| L["Historial local"]
+    R -->|"Solicitud con almacenamiento activo"| G["Historial global"]
 ```
 
 La sensibilidad modifica el umbral usado para asignar la etiqueta, pero conserva intacta la probabilidad calculada por el modelo.
@@ -158,33 +156,27 @@ La sensibilidad modifica el umbral usado para asignar la etiqueta, pero conserva
 
 - **Android e iOS:** SQLite mediante `sqflite`.
 - **Web:** IndexedDB mediante `idb_shim`.
-- **Servidor:** solo se utiliza cuando el usuario habilita almacenamiento global.
+- **Servidor:** registra análisis en PostgreSQL cuando el usuario habilita el almacenamiento global y el flujo lo admite.
+- **Mensaje y QR:** el cliente envía las URLs a la API para analizarlas sin guardar esos resultados en el historial global. Las notificaciones de riesgo omiten la URL y aparecen cuando el usuario las habilita.
 - Las preferencias de tema, modelo y sensibilidad se conservan con `shared_preferences`.
 
 ## Calidad
 
-```powershell
+```bash
 flutter analyze
 flutter test
 ```
 
-La suite cubre, entre otros componentes, el repositorio web, las opciones de modelo, la información técnica y la extracción robusta de URLs mediante OCR.
-
-El 17 de noviembre de 2026, Alejandro Mayró Lena confirmó que ejecutó y probó la aplicación en sus dispositivos Android e iOS, con funcionamiento satisfactorio en ambos. La auditoría de accesibilidad web forma parte de las actividades de cierre.
+La versión registra **30 pruebas Flutter** aprobadas. La suite verifica los enlaces extraídos de mensajes, la secuencia de lectura y análisis de QR con un lector simulado, las preferencias de alertas y el contenido de la información del modelo. El flujo de mensajes y Anita se probó en el simulador de iPhone. La cámara y las notificaciones del sistema se comprueban en teléfonos físicos.
 
 ## Compilación
 
-```powershell
-# Web
-flutter build web --release `
-  --dart-define=API_BASE_URL=https://api.ejemplo.cl `
-  --dart-define=API_KEY=CLAVE_DE_DESARROLLO
-
-# Android
-flutter build apk --release `
-  --dart-define=API_BASE_URL=https://api.ejemplo.cl `
-  --dart-define=API_KEY=CLAVE_DE_DESARROLLO
+```bash
+flutter build web --release --dart-define-from-file=.vscode/api.local.json
+flutter build apk --release --dart-define-from-file=.vscode/api.local.json
 ```
+
+Configura una firma de producción para distribuir la APK.
 
 > `dart-define` mantiene las claves fuera del código fuente, pero no las oculta dentro de un APK ni de una compilación web. Para un despliegue público se requiere autenticación de usuarios y mantener las credenciales de servicio en el backend.
 

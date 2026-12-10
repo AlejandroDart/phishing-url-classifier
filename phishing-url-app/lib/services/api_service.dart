@@ -15,18 +15,88 @@ class ApiConfig {
   );
   static const String apiKey = String.fromEnvironment('API_KEY');
 
+  static const canConfigureLocalAddress = !kIsWeb && !kReleaseMode;
+  static String? _localBaseUrl;
+
   static String get baseUrl {
+    final address = _localBaseUrl ?? _configuredBaseUrl;
     if (kReleaseMode &&
         !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS)) {
-      final uri = Uri.tryParse(_configuredBaseUrl);
+      final uri = Uri.tryParse(address);
       if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
         throw StateError(
-            'Configura API_BASE_URL con HTTPS para la compilación móvil de distribución.');
+          'Configura API_BASE_URL con HTTPS para la compilación móvil de distribución.',
+        );
       }
     }
-    return _configuredBaseUrl;
+    return address;
+  }
+
+  static Future<void> loadLocalAddress() async {
+    if (!canConfigureLocalAddress) return;
+
+    final saved = await PreferencesService().getLocalApiAddress();
+    try {
+      _localBaseUrl = saved == null
+          ? null
+          : parseLocalAddress(saved).toString();
+    } on FormatException {
+      _localBaseUrl = null;
+    }
+  }
+
+  static Uri parseLocalAddress(String value) {
+    final input = value.trim();
+    final hasScheme = input.contains('://');
+    final uri = Uri.tryParse(hasScheme ? input : 'http://$input');
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.userInfo.isNotEmpty ||
+        input.contains('@') ||
+        RegExp(r'\s').hasMatch(input) ||
+        (uri.path.isNotEmpty && uri.path != '/') ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        !_isLocalHost(uri.host)) {
+      throw const FormatException(
+        'Ingresa una IP de la red local, por ejemplo 192.168.1.20:5058.',
+      );
+    }
+
+    final includesPort = RegExp(r':\d+/?$').hasMatch(input);
+    final port = hasScheme || includesPort ? uri.port : 5058;
+    if (port < 1 || port > 65535) {
+      throw const FormatException('El puerto debe estar entre 1 y 65535.');
+    }
+    return Uri(scheme: uri.scheme, host: uri.host, port: port);
+  }
+
+  static bool _isLocalHost(String host) {
+    if (host == 'localhost' || host == '::1') return true;
+    if (!RegExp(r'^([0-9]{1,3}\.){3}[0-9]{1,3}$').hasMatch(host)) {
+      return false;
+    }
+    final octets = host.split('.');
+    if (octets.any((part) => part.length > 1 && part.startsWith('0'))) {
+      return false;
+    }
+    final parts = octets.map(int.parse).toList();
+    if (parts.any((part) => part > 255)) return false;
+    return parts[0] == 10 ||
+        parts[0] == 127 ||
+        (parts[0] == 172 && parts[1] >= 16 && parts[1] <= 31) ||
+        (parts[0] == 192 && parts[1] == 168);
+  }
+
+  static Future<void> saveLocalAddress(Uri address) async {
+    if (!canConfigureLocalAddress) {
+      throw StateError('Esta compilación usa la dirección de distribución.');
+    }
+    final normalized = parseLocalAddress(address.toString()).toString();
+    await PreferencesService().setLocalApiAddress(normalized);
+    _localBaseUrl = normalized;
   }
 }
 
@@ -72,15 +142,20 @@ DateTime? parseToDateTime(dynamic value) {
 /// ===============================
 /// PREDICCIÓN
 /// ===============================
-Future<Map<String, dynamic>> predictPhishing(String url) async {
+Future<Map<String, dynamic>> predictPhishing(
+  String url, {
+  bool? storeGlobal,
+  bool includeChatContext = false,
+}) async {
   final globalStorageEnabled =
-      await PreferencesService().getGlobalStorageEnabled();
+      storeGlobal ?? await PreferencesService().getGlobalStorageEnabled();
   final selectedModelId = await PreferencesService().getSelectedModelId();
   final sensitivityProfile = await PreferencesService().getSensitivityProfile();
 
   final Map<String, dynamic> body = {
     'url': url,
     'store_global': globalStorageEnabled,
+    if (includeChatContext) 'include_chat_context': true,
     'model_id': selectedModelId,
     'sensitivity_profile': sensitivityProfile.apiValue,
   };
@@ -104,6 +179,8 @@ Future<Map<String, dynamic>> predictPhishing(String url) async {
         'probability': parseToDouble(jsonResponse['probability']),
         'explanation': jsonResponse['explanation'],
         'stored_global': jsonResponse['stored_global'] == true,
+        if (jsonResponse['scan_reference'] is String)
+          'scan_reference': jsonResponse['scan_reference'],
         'model_id': (jsonResponse['model_id'] ?? selectedModelId).toString(),
         'model_name':
             (jsonResponse['model_name'] ?? selectedModelId).toString(),
@@ -186,10 +263,20 @@ class ChatbotReply {
   });
 }
 
+class ChatScanExpiredException implements Exception {
+  const ChatScanExpiredException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 Future<ChatbotReply> askChatbot(
   String question, {
   List<Map<String, String>> history = const [],
   String? conversationId,
+  String? scanReference,
 }) async {
   final globalStorageEnabled =
       await PreferencesService().getGlobalStorageEnabled();
@@ -206,6 +293,7 @@ Future<ChatbotReply> askChatbot(
           'question': question,
           'history': history,
           if (conversationId != null) 'conversation_id': conversationId,
+          if (scanReference != null) 'scan_reference': scanReference,
           'store_global': globalStorageEnabled,
           'model_id': selectedModelId,
           'sensitivity_profile': sensitivityProfile.apiValue,
@@ -216,6 +304,13 @@ Future<ChatbotReply> askChatbot(
   final decodedBody = utf8.decode(response.bodyBytes);
   final dynamic decoded = decodedBody.isEmpty ? null : jsonDecode(decodedBody);
   final data = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+
+  if (response.statusCode == 409 && scanReference != null) {
+    throw ChatScanExpiredException(
+      (data['error'] ?? 'Vuelve a analizar el enlace para recuperar el resultado.')
+          .toString(),
+    );
+  }
 
   if (response.statusCode != 200) {
     throw Exception(

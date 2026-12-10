@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/app_design.dart';
+import '../widgets/analysis_details_sheet.dart';
 import '../widgets/app_content_width.dart';
+import '../widgets/app_footer.dart';
 import '../widgets/robot_rain_overlay.dart';
 import '../widgets/shap_explanation_summary.dart';
 
@@ -439,17 +441,20 @@ class StatsScreenState extends State<StatsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppDesign.gapXSmall,
+                        runSpacing: AppDesign.gapTiny,
                         children: [
                           Icon(
                             Icons.link_rounded,
                             color: _primaryGlow(isDark),
                             size: AppDesign.smallActionIconSize,
                           ),
-                          const SizedBox(width: AppDesign.gapXSmall),
                           Text(
                             'ANALIZADAS',
+                            textAlign: TextAlign.center,
                             style: TextStyle(
                               color: _subtleTextColor(isDark),
                               fontSize: AppDesign.fontCaption,
@@ -496,17 +501,20 @@ class StatsScreenState extends State<StatsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppDesign.gapXSmall,
+                        runSpacing: AppDesign.gapTiny,
                         children: [
                           Icon(
                             Icons.warning_amber_rounded,
                             color: riskColor,
                             size: AppDesign.smallActionIconSize,
                           ),
-                          const SizedBox(width: AppDesign.gapXSmall),
                           Text(
                             'RIESGO',
+                            textAlign: TextAlign.center,
                             style: TextStyle(
                               color: _subtleTextColor(isDark),
                               fontSize: AppDesign.fontCaption,
@@ -1012,47 +1020,6 @@ class StatsScreenState extends State<StatsScreen> {
     );
   }
 
-  Widget _buildBottomInfo(bool isDark) {
-    return Column(
-      children: [
-        const SizedBox(height: AppDesign.gapStandard),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.shield_outlined,
-              color: _primaryGlow(isDark),
-              size: AppDesign.footerIconSize,
-            ),
-            const SizedBox(width: AppDesign.footerIconGap),
-            Icon(
-              Icons.key_outlined,
-              color: _primaryGlow(isDark),
-              size: AppDesign.footerIconSize,
-            ),
-            const SizedBox(width: AppDesign.footerIconGap),
-            Icon(
-              Icons.fingerprint,
-              color: _primaryGlow(isDark),
-              size: AppDesign.footerIconSize,
-            ),
-          ],
-        ),
-        const SizedBox(height: AppDesign.gapContent),
-        Text(
-          '© 2026 Alejandro Mayró Lena',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: _primaryGlow(isDark),
-            fontSize: AppDesign.fontLabel,
-            letterSpacing: 2.0,
-          ),
-        ),
-        const SizedBox(height: AppDesign.gapContent),
-      ],
-    );
-  }
-
   Widget _buildDashboard(bool isDark, DashboardStats stats) {
     return RefreshIndicator(
       onRefresh: reload,
@@ -1070,7 +1037,7 @@ class StatsScreenState extends State<StatsScreen> {
               _buildRecentHistoryCard(isDark, stats),
               const SizedBox(height: AppDesign.gapBetweenCards),
               _buildDailyTrendCard(isDark, stats),
-              _buildBottomInfo(isDark),
+              const AppFooter(),
             ],
           ),
         ),
@@ -1178,7 +1145,7 @@ class StatsScreenState extends State<StatsScreen> {
 
                           if (snapshot.hasError && _cachedStats == null) {
                             return Center(
-                              child: Padding(
+                              child: SingleChildScrollView(
                                 padding: AppDesign.cardPadding,
                                 child: Container(
                                   padding: AppDesign.cardPadding,
@@ -1308,136 +1275,65 @@ class StatsScreenState extends State<StatsScreen> {
       _ => 'Equilibrado',
     };
 
-    showModalBottomSheet(
+    showAnalysisDetailsSheet(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        final mediaQuery = MediaQuery.of(sheetContext);
-        final isLandscape = mediaQuery.orientation == Orientation.landscape;
-
-        return SafeArea(
-          minimum: const EdgeInsets.all(AppDesign.gapSmall),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final maxHeight =
-                  constraints.maxHeight * (isLandscape ? 0.90 : 0.82);
-
-              return Align(
-                alignment: Alignment.bottomCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: maxHeight),
-                  child: Container(
-                    margin: const EdgeInsets.all(AppDesign.gapSmall),
-                    decoration: _glowBox(isDark: isDark, radius: 24),
-                    clipBehavior: Clip.antiAlias,
-                    child: SingleChildScrollView(
-                      padding: AppDesign.detailsSheetPadding,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Center(
-                            child: GestureDetector(
-                              onTap: () => Navigator.pop(context),
-                              child: Container(
-                                width: 48,
-                                height: 5,
-                                decoration: BoxDecoration(
-                                  color: _subtleTextColor(isDark)
-                                      .withValues(alpha: 0.55),
-                                  borderRadius: BorderRadius.circular(
-                                    AppDesign.radiusPanel,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: AppDesign.gapContent),
-                          Row(
-                            children: [
-                              Icon(
-                                ui.icon,
-                                color: ui.color,
-                                size: AppDesign.topBarActionIconSize,
-                              ),
-                              const SizedBox(width: AppDesign.gapCompact),
-                              Expanded(
-                                child: Text(
-                                  'DETALLE DEL ANÁLISIS',
-                                  style: TextStyle(
-                                    color: _primaryGlow(isDark),
-                                    fontSize: AppDesign.fontSectionTitle,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1.5,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppDesign.gapContent),
-                          _DetailRow(
-                            label: 'URL',
-                            value: item.url,
-                            textColor: _textColor(isDark),
-                            subtleColor: _subtleTextColor(isDark),
-                          ),
-                          _DetailRow(
-                            label: 'Clasificación',
-                            value: ui.label,
-                            textColor: ui.color,
-                            subtleColor: _subtleTextColor(isDark),
-                          ),
-                          _DetailRow(
-                            label: 'Probabilidad',
-                            value:
-                                '${(item.probability * 100).toStringAsFixed(2)}%',
-                            textColor: _textColor(isDark),
-                            subtleColor: _subtleTextColor(isDark),
-                          ),
-                          _DetailRow(
-                            label: 'Modelo utilizado',
-                            value: item.modelName,
-                            textColor: _textColor(isDark),
-                            subtleColor: _subtleTextColor(isDark),
-                          ),
-                          _DetailRow(
-                            label: 'Perfil de sensibilidad',
-                            value: profileLabel,
-                            textColor: _textColor(isDark),
-                            subtleColor: _subtleTextColor(isDark),
-                          ),
-                          _DetailRow(
-                            label: 'Umbral aplicado',
-                            value:
-                                '${(item.effectiveThreshold * 100).toStringAsFixed(1)}%',
-                            textColor: _textColor(isDark),
-                            subtleColor: _subtleTextColor(isDark),
-                          ),
-                          _DetailRow(
-                            label: 'Fecha',
-                            value: _formatDate(item.createdAt),
-                            textColor: _textColor(isDark),
-                            subtleColor: _subtleTextColor(isDark),
-                          ),
-                          ShapExplanationSummary(
-                            explanation: item.explanation,
-                            textColor: _textColor(isDark),
-                            subtleColor: _subtleTextColor(isDark),
-                            accentColor: _primaryGlow(isDark),
-                            increaseColor: _dangerColor(isDark),
-                            decreaseColor: _successColor(isDark),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        );
-      },
+      decoration: _glowBox(isDark: isDark, radius: AppDesign.radiusDialog),
+      statusIcon: ui.icon,
+      statusColor: ui.color,
+      titleColor: _primaryGlow(isDark),
+      subtleColor: _subtleTextColor(isDark),
+      details: [
+        _DetailRow(
+          label: 'URL',
+          value: item.url,
+          textColor: _textColor(isDark),
+          subtleColor: _subtleTextColor(isDark),
+        ),
+        _DetailRow(
+          label: 'Clasificación',
+          value: ui.label,
+          textColor: ui.color,
+          subtleColor: _subtleTextColor(isDark),
+        ),
+        _DetailRow(
+          label: 'Probabilidad',
+          value: '${(item.probability * 100).toStringAsFixed(2)}%',
+          textColor: _textColor(isDark),
+          subtleColor: _subtleTextColor(isDark),
+        ),
+        _DetailRow(
+          label: 'Modelo utilizado',
+          value: item.modelName,
+          textColor: _textColor(isDark),
+          subtleColor: _subtleTextColor(isDark),
+        ),
+        _DetailRow(
+          label: 'Perfil de sensibilidad',
+          value: profileLabel,
+          textColor: _textColor(isDark),
+          subtleColor: _subtleTextColor(isDark),
+        ),
+        _DetailRow(
+          label: 'Umbral aplicado',
+          value: '${(item.effectiveThreshold * 100).toStringAsFixed(1)}%',
+          textColor: _textColor(isDark),
+          subtleColor: _subtleTextColor(isDark),
+        ),
+        _DetailRow(
+          label: 'Fecha',
+          value: _formatDate(item.createdAt),
+          textColor: _textColor(isDark),
+          subtleColor: _subtleTextColor(isDark),
+        ),
+        ShapExplanationSummary(
+          explanation: item.explanation,
+          textColor: _textColor(isDark),
+          subtleColor: _subtleTextColor(isDark),
+          accentColor: _primaryGlow(isDark),
+          increaseColor: _dangerColor(isDark),
+          decreaseColor: _successColor(isDark),
+        ),
+      ],
     );
   }
 }

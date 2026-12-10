@@ -60,6 +60,8 @@ El coordinador clasifica la intención y conserva el contexto. Según la consult
 
 Anita conserva el contexto del último análisis de la conversación para responder preguntas sobre el modelo, el umbral y las precauciones de apertura. Estas respuestas usan el resultado del clasificador, incluso si el explicador no está disponible. Si Ollama no responde a una consulta general y la búsqueda local encuentra una coincidencia suficiente, Anita devuelve un extracto de la base de conocimiento con el título de la fuente.
 
+En Mensaje y QR, cada enlace se analiza con `POST /predict`. Si la solicitud incluye `include_chat_context=true` con el flujo multiagente activo, la API devuelve un `scan_reference`. El cliente puede adjuntar esa referencia a `POST /chat` para pedir a Anita una explicación del enlace y de sus factores. La API también entrega orientación sobre incidentes, como el ingreso de una contraseña en un sitio sospechoso.
+
 ## Instalación
 
 ```powershell
@@ -197,7 +199,7 @@ El perfil cambia la etiqueta operativa, no la probabilidad calculada.
 python -m pytest -q
 ```
 
-La verificación del segundo avance registró **105 pruebas aprobadas y 0 fallos**. La suite cubre rutas, validación, registro de modelos, predicción, sensibilidad, explicabilidad, memoria conversacional y coordinación multiagente.
+La versión registra **115 pruebas automatizadas aprobadas**. La suite cubre el contrato de la API, la predicción, la sensibilidad, la explicabilidad, las referencias de análisis y la recuperación de conocimiento cuando Ollama no está disponible. En la ejecución local también se verificaron el catálogo, la consulta a PostgreSQL y la respuesta de Anita.
 
 ## Seguridad y despliegue
 

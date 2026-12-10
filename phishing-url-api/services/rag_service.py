@@ -9,6 +9,8 @@ import requests
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
+from services.incident_guidance import incident_guidance
+
 
 SPANISH_STOP_WORDS = [
     "a", "al", "algo", "como", "con", "cual", "cuando", "de", "del",
@@ -168,22 +170,9 @@ class RagService:
                 "sobre LinkShield AI, phishing o seguridad de enlaces."
             )
 
-        exposed_password_phrases = (
-            "entregue mi contrasena",
-            "ingrese mi contrasena",
-            "introduje mi contrasena",
-            "di mi contrasena",
-            "escribi mi contrasena",
-            "comparti mi contrasena",
-            "robaron mi contrasena",
-        )
-        if any(phrase in normalized for phrase in exposed_password_phrases):
-            return (
-                "Cambia inmediatamente esa contraseña desde el sitio oficial, "
-                "cierra las sesiones activas y habilita autenticación "
-                "multifactor. Si la reutilizabas, cámbiala también en los demás "
-                "servicios."
-            )
+        incident = incident_guidance(question)
+        if incident:
+            return incident
 
         harmful_phrases = (
             "crear una pagina de phishing",
@@ -439,6 +428,32 @@ class RagService:
         ]
         return non_embedding[0] if non_embedding else models[0]
 
+    def _generate(self, model, messages, *, temperature, max_tokens):
+        try:
+            response = requests.post(
+                f"{self.ollama_url}/api/chat",
+                json={
+                    "model": model,
+                    "stream": False,
+                    "messages": messages,
+                    "options": {
+                        "temperature": temperature,
+                        "num_predict": max_tokens,
+                    },
+                },
+                timeout=(3, 30),
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except (requests.RequestException, ValueError) as error:
+            raise OllamaUnavailableError("Ollama no pudo responder.") from error
+
+        message = payload.get("message") if isinstance(payload, dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, str) or not content.strip():
+            raise OllamaUnavailableError("Ollama no devolvió una respuesta utilizable.")
+        return content.strip()
+
     def _answer_from_knowledge(self, question, match):
         _, _, body = match["text"].partition("\n")
         paragraphs = [
@@ -449,10 +464,22 @@ class RagService:
         if paragraphs:
             with self._lock:
                 vectorizer = self._vectorizer
+            query_vector = vectorizer.transform([question])
             scores = cosine_similarity(
-                vectorizer.transform([question]), vectorizer.transform(paragraphs)
+                query_vector, vectorizer.transform(paragraphs)
             )[0]
-            excerpt = self._brief_answer(paragraphs[int(scores.argmax())])
+            paragraph = paragraphs[int(scores.argmax())]
+            sentences = re.split(r"(?<=[.!?])\s+", paragraph)
+            if len(sentences) > 2 and not re.search(
+                r"(?:^|\n)\s*\d+[.)]\s+", paragraph
+            ):
+                sentence_scores = cosine_similarity(
+                    query_vector, vectorizer.transform(sentences)
+                )[0]
+                best = int(sentence_scores.argmax())
+                if best > 0:
+                    paragraph = sentences[best]
+            excerpt = self._brief_answer(paragraph)
         else:
             excerpt = "Puedo orientarte sobre phishing y el uso de LinkShield AI."
         return {
@@ -461,6 +488,32 @@ class RagService:
             "model": None,
             "generation_mode": "knowledge_excerpt",
         }
+
+    def _retrieval_question(self, question, history):
+        normalized = unicodedata.normalize("NFKD", question.casefold())
+        normalized = "".join(
+            char for char in normalized if not unicodedata.combining(char)
+        )
+        if not re.fullmatch(
+            r"[¿¡\s]*(?:y\s+)?(?:como (?:lo|la) (?:evito|detecto|reconozco|reporto)"
+            r"|como me protejo|como puedo prevenirlo|que hago ahora|"
+            r"me das un ejemplo|puedes explicarlo mejor|y en ese caso)[?!.\s]*",
+            normalized,
+        ):
+            return question
+
+        for turn in reversed((history or [])[-6:]):
+            if not isinstance(turn, dict) or turn.get("role") != "user":
+                continue
+            previous = turn.get("content")
+            if not isinstance(previous, str) or not previous.strip():
+                continue
+            previous = previous.strip()
+            matches = self._retrieve(previous, limit=1)
+            if matches and matches[0]["score"] >= 0.06:
+                return f"{previous}\n{question}"
+            break
+        return question
 
     def answer(self, question, history=None):
         social_response = self._social_response(question, history=history)
@@ -471,7 +524,8 @@ class RagService:
                 "model": None,
             }
 
-        matches = self._retrieve(question)
+        retrieval_question = self._retrieval_question(question, history)
+        matches = self._retrieve(retrieval_question)
         if not matches or matches[0]["score"] < 0.06:
             return {
                 "answer": (
@@ -499,7 +553,14 @@ class RagService:
             "frases y 60 palabras; si explicas pasos, usa hasta cuatro puntos. "
             "Usa exclusivamente el "
             "CONTEXTO proporcionado. No inventes datos ni uses conocimientos "
-            "externos. Si el contexto no permite responder, explica brevemente "
+            "externos. Usa los turnos previos solo para resolver referencias de "
+            "la pregunta actual. Si el usuario describe un mensaje, indica las "
+            "señales observables y su siguiente paso preventivo. Da instrucciones "
+            "en presente y no supongas acciones que el usuario no haya mencionado. "
+            "No solicites "
+            "contraseñas, códigos, tokens ni datos bancarios. Rechaza ayudar a "
+            "crear phishing, suplantar o capturar credenciales. Si el contexto "
+            "no permite responder, explica brevemente "
             "que solo puedes ayudar sobre phishing, enlaces y LinkShield AI. "
             "No afirmes que un enlace es seguro "
             "sin analizarlo con la aplicacion. Conserva exactamente los nombres "
@@ -508,38 +569,31 @@ class RagService:
 
         try:
             model = self._select_model()
-            response = requests.post(
-                f"{self.ollama_url}/api/chat",
-                json={
-                    "model": model,
-                    "stream": False,
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        *safe_history,
-                        {
-                            "role": "user",
-                            "content": (
-                                f"CONTEXTO:\n{context}\n\n"
-                                f"PREGUNTA:\n{question}"
-                            ),
-                        },
-                    ],
-                    "options": {"temperature": 0.15, "num_predict": 180},
-                },
-                timeout=120,
+            answer = self._generate(
+                model,
+                [
+                    {"role": "system", "content": system_prompt},
+                    *safe_history,
+                    {
+                        "role": "user",
+                        "content": f"CONTEXTO:\n{context}\n\nPREGUNTA:\n{question}",
+                    },
+                ],
+                temperature=0.15,
+                max_tokens=250,
             )
-            response.raise_for_status()
-            answer = response.json().get("message", {}).get("content", "").strip()
-        except (OllamaUnavailableError, requests.RequestException, ValueError):
-            return self._answer_from_knowledge(question, matches[0])
-
-        if not answer:
-            return self._answer_from_knowledge(question, matches[0])
+        except OllamaUnavailableError:
+            return self._answer_from_knowledge(retrieval_question, matches[0])
 
         answer = self._brief_answer(answer)
 
         sources = list(dict.fromkeys(match["title"] for match in matches))
-        return {"answer": answer, "sources": sources, "model": model}
+        return {
+            "answer": answer,
+            "sources": sources,
+            "model": model,
+            "generation_mode": "rag_ollama",
+        }
 
     def answer_with_analysis(
         self,
@@ -573,7 +627,6 @@ class RagService:
             if name in indicators
         }
         technical_context = {
-            "url": analysis.get("url"),
             "technical_classification": analysis.get("classification"),
             "phishing_probability": round(
                 float(analysis.get("probability", 0.0)), 6
@@ -615,30 +668,16 @@ class RagService:
             f"SOLICITUD DEL USUARIO:\n{question}"
         )
 
-        try:
-            response = requests.post(
-                f"{self.ollama_url}/api/chat",
-                json={
-                    "model": model,
-                    "stream": False,
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        *safe_history,
-                        {"role": "user", "content": user_prompt},
-                    ],
-                    "options": {"temperature": 0.1, "num_predict": 240},
-                },
-                timeout=120,
-            )
-            response.raise_for_status()
-            answer = response.json().get("message", {}).get("content", "").strip()
-        except requests.RequestException as error:
-            raise OllamaUnavailableError(
-                "Ollama no pudo explicar el resultado del análisis."
-            ) from error
-
-        if not answer:
-            raise OllamaUnavailableError("Ollama devolvio una respuesta vacia.")
+        answer = self._generate(
+            model,
+            [
+                {"role": "system", "content": system_prompt},
+                *safe_history,
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0.1,
+            max_tokens=150,
+        )
 
         answer = re.sub(r"\s+", " ", answer).strip()
         answer = self._brief_answer(answer)

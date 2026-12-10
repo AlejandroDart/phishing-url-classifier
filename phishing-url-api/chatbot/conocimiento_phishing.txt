@@ -68,6 +68,12 @@ Para usar el ESCANER se pega o escribe un link en el campo URL A ESCANEAR y se p
 
 ESCANEO VISUAL abre la camara para capturar texto que contenga una URL. La aplicacion intenta reconocer el enlace y devolverlo al campo principal. La captura visual no determina por si sola si existe phishing; despues de revisar el texto se debe ejecutar ANALISIS IA.
 
+## Cómo revisar mensajes completos y códigos QR en LinkShield Preview
+
+En LinkShield Preview, abre ESCÁNER y elige Mensaje. Pega el texto que recibiste por SMS, WhatsApp o correo y pulsa Analizar enlaces. La app extrae los enlaces en el dispositivo y envía las URLs a la API, sin enviarle el texto completo. El resultado se muestra por enlace. Un mensaje sin enlaces también puede ser fraudulento si te pide datos, dinero o una acción urgente.
+
+En el modo QR, pulsa Abrir cámara y encuadra el código. Comprueba el dominio de destino y pulsa Analizar destino. LinkShield mantiene el enlace cerrado. Si el QR te pide iniciar sesión o pagar, verifica la solicitud por un canal oficial, incluso si el modelo no marcó el destino como phishing.
+
 ## Privacidad y datos
 
 El historial local permanece en el dispositivo. El almacenamiento global es opcional y puede desactivarse desde Configuracion. Cuando esta desactivado, la API puede procesar la URL para generar la prediccion sin registrar el resultado en la base de datos global.
@@ -93,6 +99,12 @@ La ingenieria social es la manipulacion psicologica utilizada para conseguir que
 Un acortador oculta el dominio final y no es malicioso por si mismo, pero dificulta la revision. Una redireccion envia al navegador desde una URL hacia otra. Varias redirecciones o destinos inesperados aumentan la necesidad de precaucion.
 
 Un codigo QR debe tratarse como un enlace. Antes de continuar se debe revisar la direccion detectada. No se debe iniciar sesion, pagar ni instalar aplicaciones desde un QR inesperado pegado en lugares publicos o enviado por un desconocido.
+
+## Cómo actuar ante un QR sospechoso
+
+Un QR por sí solo muestra un destino; el riesgo depende de qué solicita el destino y de dónde provino el código. Si aparece pegado sobre otro cartel, cambia el dominio esperado o pide credenciales o un pago inesperado, evita seguir el enlace. Abre la aplicación oficial o escribe el dominio conocido para verificar la solicitud.
+
+El análisis de LinkShield estima el riesgo de la URL detectada. El resultado no garantiza que el mensaje sea legítimo ni que el sitio esté libre de otros problemas. Si el destino es un enlace acortado y la aplicación no pudo comprobar su destino final, indícalo como una limitación antes de recomendar cualquier acción.
 
 ## Correos, mensajes y archivos adjuntos
 

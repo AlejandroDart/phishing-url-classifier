@@ -1,5 +1,5 @@
 from multiagent.contracts import AnalysisResult
-from services.prediction_service import PredictionService
+from services.prediction_service import PredictionResult, PredictionService
 
 
 class AnalysisAgent:
@@ -23,6 +23,10 @@ class AnalysisAgent:
             model_id=model_id,
             sensitivity_profile=sensitivity_profile,
         )
+        return self.from_prediction(technical, interaction_id)
+
+    @staticmethod
+    def from_prediction(technical: PredictionResult, interaction_id: str) -> AnalysisResult:
         return AnalysisResult(
             interaction_id=interaction_id,
             url=technical.url,

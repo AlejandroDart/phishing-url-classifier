@@ -50,6 +50,8 @@ OLLAMA_CHAT_MODEL=NOMBRE_DEL_MODELO_INSTALADO
 
 La misma `API_KEY` debe configurarse en el cliente Flutter. El archivo `.env` y la configuración local del cliente están excluidos del control de versiones. `PREDICTION_NETWORK_FEATURES=false` permite realizar pruebas con enlaces controlados sin consultar recursos externos; para utilizar las señales externas se habilita esa opción según el entorno.
 
+Con Ollama en ejecución, comprueba el nombre del modelo mediante `ollama list` y úsalo en `OLLAMA_CHAT_MODEL`. El endpoint autenticado `GET /chat/health` permite comprobar la disponibilidad de Ollama y la carga de la base de conocimiento.
+
 ## Base de datos
 
 Con PostgreSQL en ejecución, crea una base vacía y aplica las migraciones desde `phishing-url-api`:
@@ -87,7 +89,13 @@ Crea `phishing-url-app/.vscode/api.local.json`:
 }
 ```
 
-Para Android o iOS físicos, sustituye la dirección de bucle local por la dirección del servidor en la red de pruebas. La IP y el puerto deben coincidir con el servicio Flask. En web, configura `CORS_ALLOWED_ORIGINS` en la API con el origen exacto del cliente, incluido su puerto.
+| Entorno de prueba | Ejemplo de `API_BASE_URL` |
+|---|---|
+| Navegador en el equipo de la API o simulador de iPhone en el Mac anfitrión | `http://127.0.0.1:5058` |
+| Emulador de Android en el equipo anfitrión | `http://10.0.2.2:5058` |
+| Teléfono físico en la misma red | `http://IP_DEL_SERVIDOR:5058` |
+
+La dirección y el puerto deben coincidir con el servicio Flask. En las compilaciones móviles de depuración y perfil, **Configuración → Configurar IP de la API** permite cambiar esa dirección. Para web, configura `CORS_ALLOWED_ORIGINS` con el origen exacto del cliente, incluido el puerto.
 
 Desde `phishing-url-app`:
 
@@ -124,7 +132,12 @@ flutter analyze
 flutter test
 ```
 
-La verificación funcional incluye ingresar una URL controlada, analizarla, revisar la explicación y consultar el historial. La persistencia global se comprueba al habilitar expresamente el almacenamiento en el servidor.
+1. Analiza una URL controlada y revisa la clasificación, la probabilidad y los factores. Abre el detalle en el historial y copia su resumen.
+2. Pega un mensaje de prueba con más de un enlace. Comprueba los resultados individuales y usa **Limpiar**.
+3. Lee un QR de prueba que contenga una URL. Comprueba que LinkShield muestre el dominio antes de habilitar el análisis. En iOS, realiza esta prueba en un iPhone físico.
+4. Abre **Preguntar a Anita** desde el resultado y confirma que la respuesta se refiera a ese enlace.
+5. En un teléfono, habilita las notificaciones de riesgo y verifica el aviso ante una clasificación de phishing de una URL de prueba controlada.
+6. Habilita expresamente el almacenamiento global antes de comprobar el registro en PostgreSQL y la actualización de estadísticas.
 
 ## Documentación
 

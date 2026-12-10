@@ -111,6 +111,8 @@ No se trata de un promedio simple: los coeficientes fueron aprendidos usando el 
 
 ## Resultados del modelo recomendado
 
+El mismo catálogo de modelos respalda los análisis iniciados desde URL, Mensaje, QR y Anita. Los valores de esta tabla corresponden al conjunto de prueba del ensamble híbrido.
+
 | Métrica | Resultado |
 |---|---:|
 | Accuracy | 95.01 % |

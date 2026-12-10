@@ -1,9 +1,12 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/app_design.dart';
+import '../widgets/analysis_details_sheet.dart';
 import '../widgets/app_content_width.dart';
+import '../widgets/app_footer.dart';
 import '../widgets/robot_rain_overlay.dart';
 import '../widgets/shap_explanation_summary.dart';
 
@@ -331,7 +334,11 @@ class HistoryScreenState extends State<HistoryScreen> {
   }
 
   bool _isPhishing(LocalPrediction item) {
-    return item.label.toLowerCase() == 'phishing' || item.probability >= 0.5;
+    return switch (item.label.trim().toLowerCase()) {
+      'phishing' => true,
+      'no-phishing' => false,
+      _ => item.probability >= item.effectiveThreshold,
+    };
   }
 
   Widget _buildBackgroundGrid(bool isDark) {
@@ -509,12 +516,14 @@ class HistoryScreenState extends State<HistoryScreen> {
             child: Column(
               children: [
                 DropdownButtonFormField<HistoryDateFilter>(
+                  isExpanded: true,
+                  itemHeight: null,
                   initialValue: _selectedDateFilter,
                   dropdownColor: surfaceColor,
                   borderRadius: BorderRadius.circular(AppDesign.radiusControl),
                   icon: Icon(Icons.expand_more_rounded, color: accentColor),
                   decoration: filterDecoration(
-                    'Rango de fechas',
+                    'Fechas',
                     Icons.calendar_month_rounded,
                   ),
                   style: TextStyle(
@@ -537,12 +546,14 @@ class HistoryScreenState extends State<HistoryScreen> {
                 ),
                 const SizedBox(height: AppDesign.gapItem),
                 DropdownButtonFormField<int?>(
+                  isExpanded: true,
+                  itemHeight: null,
                   initialValue: _selectedLimit,
                   dropdownColor: surfaceColor,
                   borderRadius: BorderRadius.circular(AppDesign.radiusControl),
                   icon: Icon(Icons.expand_more_rounded, color: accentColor),
                   decoration: filterDecoration(
-                    'Cantidad a mostrar',
+                    'Cantidad',
                     Icons.format_list_numbered_rounded,
                   ),
                   style: TextStyle(
@@ -565,6 +576,8 @@ class HistoryScreenState extends State<HistoryScreen> {
                 ),
                 const SizedBox(height: AppDesign.gapItem),
                 DropdownButtonFormField<HistorySortOrder>(
+                  isExpanded: true,
+                  itemHeight: null,
                   initialValue: _selectedSortOrder,
                   dropdownColor: surfaceColor,
                   borderRadius: BorderRadius.circular(AppDesign.radiusControl),
@@ -746,7 +759,7 @@ class HistoryScreenState extends State<HistoryScreen> {
                             children: [
                               Text(
                                 item.url,
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: _textColor(isDark),
@@ -766,8 +779,6 @@ class HistoryScreenState extends State<HistoryScreen> {
                                   Expanded(
                                     child: Text(
                                       _formatDate(item.createdAt),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         color: _subtleTextColor(isDark),
                                         fontSize: AppDesign.fontLabel,
@@ -815,47 +826,6 @@ class HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
-  Widget _buildBottomInfo(bool isDark) {
-    return Column(
-      children: [
-        const SizedBox(height: AppDesign.gapStandard),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.shield_outlined,
-              color: _primaryGlow(isDark),
-              size: AppDesign.footerIconSize,
-            ),
-            const SizedBox(width: AppDesign.footerIconGap),
-            Icon(
-              Icons.key_outlined,
-              color: _primaryGlow(isDark),
-              size: AppDesign.footerIconSize,
-            ),
-            const SizedBox(width: AppDesign.footerIconGap),
-            Icon(
-              Icons.fingerprint,
-              color: _primaryGlow(isDark),
-              size: AppDesign.footerIconSize,
-            ),
-          ],
-        ),
-        const SizedBox(height: AppDesign.gapContent),
-        Text(
-          '© 2026 Alejandro Mayró Lena',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: _primaryGlow(isDark),
-            fontSize: AppDesign.fontLabel,
-            letterSpacing: 2.0,
-          ),
-        ),
-        const SizedBox(height: AppDesign.gapLarge),
-      ],
-    );
-  }
-
   Widget _buildHistoryContent(bool isDark, List<LocalPrediction> items) {
     final filteredItems = _filteredItems(items);
 
@@ -871,7 +841,7 @@ class HistoryScreenState extends State<HistoryScreen> {
               _buildFilters(isDark),
               const SizedBox(height: AppDesign.gapBetweenCards),
               _buildHistoryCard(isDark, filteredItems),
-              _buildBottomInfo(isDark),
+              const AppFooter(),
             ],
           ),
         ),
@@ -951,173 +921,133 @@ class HistoryScreenState extends State<HistoryScreen> {
       _ => 'Equilibrado',
     };
 
-    showModalBottomSheet(
+    final url = item.url.trim();
+    final uri = Uri.tryParse(url.contains('://') ? url : 'https://$url');
+    final domain = uri?.host ?? '';
+    final probability = '${(item.probability * 100).toStringAsFixed(2)} %';
+    final date = _formatDate(item.createdAt);
+    final summary = [
+      'LinkShield AI',
+      'Dominio: ${domain.isEmpty ? 'No disponible' : domain}',
+      'Clasificación: ${phishing ? 'Phishing' : 'Sin phishing detectado'}',
+      'Probabilidad de phishing estimada: $probability',
+      'Fecha del análisis: $date',
+    ].join('\n');
+    String? copyFeedback;
+
+    showAnalysisDetailsSheet(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        final mediaQuery = MediaQuery.of(sheetContext);
-        final isLandscape = mediaQuery.orientation == Orientation.landscape;
-
-        return SafeArea(
-          minimum: const EdgeInsets.all(AppDesign.gapSmall),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final maxHeight =
-                  constraints.maxHeight * (isLandscape ? 0.90 : 0.82);
-
-              return Align(
-                alignment: Alignment.bottomCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: maxHeight),
-                  child: Container(
-                    margin: const EdgeInsets.all(AppDesign.gapSmall),
-                    decoration: _glowBox(
-                      isDark: isDark,
-                      radius: AppDesign.radiusDialog,
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: SingleChildScrollView(
-                      padding: AppDesign.detailsSheetPadding,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Center(
-                            child: GestureDetector(
-                              onTap: () => Navigator.pop(context),
-                              child: Container(
-                                width: 48,
-                                height: 5,
-                                decoration: BoxDecoration(
-                                  color: _subtleTextColor(isDark)
-                                      .withValues(alpha: 0.55),
-                                  borderRadius: BorderRadius.circular(
-                                    AppDesign.radiusPanel,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: AppDesign.gapMedium),
-                          Row(
-                            children: [
-                              Icon(
-                                statusIcon,
-                                color: statusColor,
-                                size: AppDesign.topBarActionIconSize,
-                              ),
-                              const SizedBox(width: AppDesign.gapCompact),
-                              Expanded(
-                                child: Text(
-                                  'DETALLE DEL ANÁLISIS',
-                                  style: TextStyle(
-                                    color: _primaryGlow(isDark),
-                                    fontSize: AppDesign.fontSectionTitle,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1.5,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppDesign.gapContent),
-                          _HistoryDetailRow(
-                            label: 'URL',
-                            value: item.url,
-                            textColor: _textColor(isDark),
-                            subtleColor: _subtleTextColor(isDark),
-                          ),
-                          _HistoryDetailRow(
-                            label: 'Clasificación',
-                            value: classification,
-                            textColor: statusColor,
-                            subtleColor: _subtleTextColor(isDark),
-                          ),
-                          _HistoryDetailRow(
-                            label: 'Probabilidad',
-                            value:
-                                '${(item.probability * 100).toStringAsFixed(2)}%',
-                            textColor: _textColor(isDark),
-                            subtleColor: _subtleTextColor(isDark),
-                          ),
-                          _HistoryDetailRow(
-                            label: 'Modelo utilizado',
-                            value: item.modelName,
-                            textColor: _textColor(isDark),
-                            subtleColor: _subtleTextColor(isDark),
-                          ),
-                          _HistoryDetailRow(
-                            label: 'Perfil de sensibilidad',
-                            value: profileLabel,
-                            textColor: _textColor(isDark),
-                            subtleColor: _subtleTextColor(isDark),
-                          ),
-                          _HistoryDetailRow(
-                            label: 'Umbral aplicado',
-                            value:
-                                '${(item.effectiveThreshold * 100).toStringAsFixed(1)}%',
-                            textColor: _textColor(isDark),
-                            subtleColor: _subtleTextColor(isDark),
-                          ),
-                          _HistoryDetailRow(
-                            label: 'Fecha',
-                            value: _formatDate(item.createdAt),
-                            textColor: _textColor(isDark),
-                            subtleColor: _subtleTextColor(isDark),
-                          ),
-                          FutureBuilder<Map<String, dynamic>?>(
-                            future: explanationFuture,
-                            builder: (context, snapshot) {
-                              if (snapshot.connectionState ==
-                                  ConnectionState.waiting) {
-                                return Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: AppDesign.gapContent,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: _primaryGlow(isDark),
-                                        ),
-                                      ),
-                                      const SizedBox(width: AppDesign.gapSmall),
-                                      Text(
-                                        'Preparando explicabilidad',
-                                        style: TextStyle(
-                                          color: _subtleTextColor(isDark),
-                                          fontSize: AppDesign.fontLabel,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }
-
-                              return ShapExplanationSummary(
-                                explanation: snapshot.data,
-                                textColor: _textColor(isDark),
-                                subtleColor: _subtleTextColor(isDark),
-                                accentColor: _primaryGlow(isDark),
-                                increaseColor: _dangerColor(isDark),
-                                decreaseColor: _successColor(isDark),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
+      decoration: _glowBox(isDark: isDark, radius: AppDesign.radiusDialog),
+      statusIcon: statusIcon,
+      statusColor: statusColor,
+      titleColor: _primaryGlow(isDark),
+      subtleColor: _subtleTextColor(isDark),
+      details: [
+        StatefulBuilder(
+          builder: (buttonContext, updateButton) => TextButton.icon(
+            icon: Icon(Icons.content_copy_rounded, color: _primaryGlow(isDark)),
+            label: Text(copyFeedback ?? 'Copiar resumen'),
+            onPressed: () async {
+              final String feedback;
+              try {
+                await Clipboard.setData(ClipboardData(text: summary));
+                feedback = 'Resumen copiado';
+              } on PlatformException {
+                if (buttonContext.mounted) {
+                  updateButton(() => copyFeedback = 'No se pudo copiar');
+                }
+                return;
+              }
+              if (buttonContext.mounted) {
+                updateButton(() => copyFeedback = feedback);
+              }
             },
           ),
-        );
-      },
+        ),
+        _HistoryDetailRow(
+          label: 'URL',
+          value: item.url,
+          textColor: _textColor(isDark),
+          subtleColor: _subtleTextColor(isDark),
+        ),
+        _HistoryDetailRow(
+          label: 'Clasificación',
+          value: classification,
+          textColor: statusColor,
+          subtleColor: _subtleTextColor(isDark),
+        ),
+        _HistoryDetailRow(
+          label: 'Probabilidad',
+          value: probability,
+          textColor: _textColor(isDark),
+          subtleColor: _subtleTextColor(isDark),
+        ),
+        _HistoryDetailRow(
+          label: 'Modelo utilizado',
+          value: item.modelName,
+          textColor: _textColor(isDark),
+          subtleColor: _subtleTextColor(isDark),
+        ),
+        _HistoryDetailRow(
+          label: 'Perfil de sensibilidad',
+          value: profileLabel,
+          textColor: _textColor(isDark),
+          subtleColor: _subtleTextColor(isDark),
+        ),
+        _HistoryDetailRow(
+          label: 'Umbral aplicado',
+          value: '${(item.effectiveThreshold * 100).toStringAsFixed(1)}%',
+          textColor: _textColor(isDark),
+          subtleColor: _subtleTextColor(isDark),
+        ),
+        _HistoryDetailRow(
+          label: 'Fecha',
+          value: date,
+          textColor: _textColor(isDark),
+          subtleColor: _subtleTextColor(isDark),
+        ),
+        FutureBuilder<Map<String, dynamic>?>(
+          future: explanationFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return Padding(
+                padding: const EdgeInsets.only(top: AppDesign.gapContent),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: _primaryGlow(isDark),
+                      ),
+                    ),
+                    const SizedBox(width: AppDesign.gapSmall),
+                    Flexible(
+                      child: Text(
+                        'Preparando explicabilidad',
+                        style: TextStyle(
+                          color: _subtleTextColor(isDark),
+                          fontSize: AppDesign.fontLabel,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            return ShapExplanationSummary(
+              explanation: snapshot.data,
+              textColor: _textColor(isDark),
+              subtleColor: _subtleTextColor(isDark),
+              accentColor: _primaryGlow(isDark),
+              increaseColor: _dangerColor(isDark),
+              decreaseColor: _successColor(isDark),
+            );
+          },
+        ),
+      ],
     );
   }
 

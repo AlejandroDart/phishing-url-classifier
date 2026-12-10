@@ -87,3 +87,76 @@ def test_authenticated_model_catalog_returns_all_models(client):
 
     assert result.status_code == 200
     assert len(result.json["models"]) == 14
+
+
+def test_preview_chat_explains_the_selected_result_without_a_new_prediction(
+    client, monkeypatch,
+):
+    from multiagent.orchestrator import multiagent_orchestrator
+    from services.prediction_service import PredictionResult, prediction_service
+
+    monkeypatch.setenv("MULTI_AGENT_CHAT_ENABLED", "true")
+    requests = []
+
+    def predict(url, **kwargs):
+        requests.append(url)
+        return PredictionResult(
+            url=url, label="phishing", probability=.82,
+            explanation={"features": {}, "shap": {}},
+            model_id="hybrid_ensemble", model_name="Modelo que hizo el análisis",
+            sensitivity_profile="balanced", base_threshold=.5,
+            effective_threshold=.5, stored_global=False,
+            analyzed_at="2026-11-29T00:00:00+00:00",
+        )
+
+    monkeypatch.setattr(prediction_service, "analyze", predict)
+    headers = {"X-API-KEY": "local-test-key"}
+    result = client.post(
+        "/predict",
+        json={"url": "https://example.test", "include_chat_context": True},
+        headers=headers,
+    )
+    assert result.status_code == 200
+    scan_reference = result.json["scan_reference"]
+    conversation_id = "test-conversacion-con-qr"
+    try:
+        reply = client.post(
+            "/chat", headers=headers,
+            json={
+                "question": "¿Lo abro?",
+                "scan_reference": scan_reference,
+                "conversation_id": conversation_id,
+            },
+        )
+        assert reply.status_code == 200
+        assert "No abras" in reply.json["answer"]
+        assert reply.json["analysis"]["url"] == "https://example.test"
+        assert reply.json["analysis"]["probability"] == .82
+
+        follow_up = client.post(
+            "/chat", headers=headers,
+            json={
+                "question": "¿Con qué modelo lo analizaste?",
+                "conversation_id": conversation_id,
+            },
+        )
+        assert follow_up.status_code == 200
+        assert "Modelo que hizo el análisis" in follow_up.json["answer"]
+        assert requests == ["https://example.test"]
+    finally:
+        multiagent_orchestrator.scan_contexts.clear(scan_reference)
+        multiagent_orchestrator.memory.clear(conversation_id)
+
+
+def test_expired_scan_reference_returns_actionable_error(client, monkeypatch):
+    monkeypatch.setenv("MULTI_AGENT_CHAT_ENABLED", "true")
+    result = client.post(
+        "/chat",
+        headers={"X-API-KEY": "local-test-key"},
+        json={
+            "question": "¿Por qué el modelo dio este resultado?",
+            "scan_reference": "0" * 32,
+        },
+    )
+    assert result.status_code == 409
+    assert "Vuelve a analizar" in result.json["error"]

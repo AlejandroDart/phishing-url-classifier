@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 
 import 'screens/main_shell_screen.dart';
 import 'screens/splash_screen.dart';
+import 'services/api_service.dart';
 import 'services/preferences_service.dart';
 import 'services/share_intent_service.dart';
 
@@ -13,6 +14,7 @@ Future<void> main() async {
     debugPaintBaselinesEnabled = false;
     return true;
   }());
+  await ApiConfig.loadLocalAddress();
   final initialDarkMode = await PreferencesService().getIsDarkMode();
   runApp(MyApp(initialDarkMode: initialDarkMode));
 }

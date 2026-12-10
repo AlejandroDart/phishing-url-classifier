@@ -30,10 +30,11 @@ class NetworkDiagnosticResult {
 class NetworkDiagnosticService {
   const NetworkDiagnosticService();
 
-  Future<NetworkDiagnosticResult> testConnection() async {
+  Future<NetworkDiagnosticResult> testConnection({Uri? candidate}) async {
+    final endpoint = candidate == null ? '/stats/count' : '/models';
     final Uri baseUri;
     try {
-      baseUri = Uri.parse(ApiConfig.baseUrl);
+      baseUri = candidate ?? Uri.parse(ApiConfig.baseUrl);
     } on StateError catch (error) {
       return NetworkDiagnosticResult(
         isOnline: false,
@@ -41,27 +42,29 @@ class NetworkDiagnosticService {
         host: '-',
         port: '-',
         scheme: '-',
-        endpoint: '/stats/count',
+        endpoint: endpoint,
         message: error.message,
       );
     }
 
     final stopwatch = Stopwatch()..start();
+    final client = http.Client();
 
     try {
-      final uri = baseUri.replace(path: '${baseUri.path}/stats/count');
+      final uri = baseUri.replace(path: '${baseUri.path}$endpoint');
+      final request = http.Request('GET', uri)
+        ..followRedirects = candidate == null
+        ..headers['X-API-KEY'] = ApiConfig.apiKey;
 
-      final response = await http.get(
-        uri,
-        headers: {
-          'Content-Type': 'application/json',
-          'X-API-KEY': ApiConfig.apiKey,
-        },
-      ).timeout(const Duration(seconds: 5));
+      final response = await client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 5));
 
       stopwatch.stop();
 
-      if (response.statusCode == 200) {
+      if (response.statusCode == 200 &&
+          (candidate == null || _isModelCatalog(response.body))) {
         return NetworkDiagnosticResult(
           isOnline: true,
           statusText: 'READY',
@@ -70,17 +73,26 @@ class NetworkDiagnosticService {
               ? baseUri.port.toString()
               : (baseUri.scheme == 'https' ? '443' : '80'),
           scheme: baseUri.scheme.toUpperCase(),
-          endpoint: '/stats/count',
+          endpoint: endpoint,
           latencyMs: stopwatch.elapsedMilliseconds,
           message: 'Conexión exitosa',
         );
       }
 
-      String serverMessage = 'Servidor respondió ${response.statusCode}';
-      try {
-        final body = jsonDecode(response.body);
-        serverMessage = body.toString();
-      } catch (_) {}
+      var serverMessage = 'Servidor respondió ${response.statusCode}';
+      if (candidate != null) {
+        if (response.statusCode == 401 || response.statusCode == 403) {
+          serverMessage = 'La API no aceptó la clave de esta app.';
+        } else if (response.statusCode == 200) {
+          serverMessage = 'La dirección no devolvió un catálogo de LinkShield.';
+        }
+      } else {
+        try {
+          serverMessage = jsonDecode(response.body).toString();
+        } on FormatException {
+          // Conserva el código HTTP cuando la respuesta no es JSON.
+        }
+      }
 
       return NetworkDiagnosticResult(
         isOnline: false,
@@ -90,7 +102,7 @@ class NetworkDiagnosticService {
             ? baseUri.port.toString()
             : (baseUri.scheme == 'https' ? '443' : '80'),
         scheme: baseUri.scheme.toUpperCase(),
-        endpoint: '/stats/count',
+        endpoint: endpoint,
         message: serverMessage,
       );
     } on TimeoutException {
@@ -103,7 +115,7 @@ class NetworkDiagnosticService {
             ? baseUri.port.toString()
             : (baseUri.scheme == 'https' ? '443' : '80'),
         scheme: baseUri.scheme.toUpperCase(),
-        endpoint: '/stats/count',
+        endpoint: endpoint,
         message: 'Tiempo agotado',
       );
     } catch (e) {
@@ -116,9 +128,25 @@ class NetworkDiagnosticService {
             ? baseUri.port.toString()
             : (baseUri.scheme == 'https' ? '443' : '80'),
         scheme: baseUri.scheme.toUpperCase(),
-        endpoint: '/stats/count',
+        endpoint: endpoint,
         message: 'Error de conexión',
       );
+    } finally {
+      client.close();
+    }
+  }
+
+  bool _isModelCatalog(String body) {
+    try {
+      final data = jsonDecode(body);
+      if (data is! Map<String, dynamic>) return false;
+      final models = data['models'];
+      final defaultId = data['default_model_id'];
+      return defaultId is String &&
+          models is List &&
+          models.any((model) => model is Map && model['id'] == defaultId);
+    } on FormatException {
+      return false;
     }
   }
 }

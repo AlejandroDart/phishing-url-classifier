@@ -5,6 +5,7 @@ import '../models/model_info.dart';
 import '../services/model_info_service.dart';
 import '../theme/app_design.dart';
 import '../widgets/app_content_width.dart';
+import '../widgets/app_footer.dart';
 
 class ModelInfoScreen extends StatefulWidget {
   const ModelInfoScreen({super.key, this.modelId});
@@ -124,8 +125,8 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
     return SafeArea(
       bottom: false,
       child: Container(
-        height: 78,
-        padding: const EdgeInsets.symmetric(horizontal: 18),
+        constraints: const BoxConstraints(minHeight: 78),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         decoration: BoxDecoration(
           color: _background(isDark).withValues(alpha: 0.97),
           border: Border(
@@ -161,7 +162,7 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
                     ),
                   ),
                   Text(
-                    'Métricas y configuración activa',
+                    'Métricas del modelo activo',
                     style: TextStyle(
                       color: _muted(isDark),
                       fontSize: AppDesign.fontCaption,
@@ -219,6 +220,7 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
+                  textAlign: TextAlign.justify,
                   style: TextStyle(
                     color: _muted(isDark),
                     fontSize: AppDesign.fontCaption,
@@ -267,6 +269,7 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
                   children: [
                     Text(
                       info.model.displayName,
+                      textAlign: TextAlign.justify,
                       style: TextStyle(
                         color: _text(isDark),
                         fontSize: AppDesign.fontPageTitle,
@@ -289,23 +292,29 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
             ],
           ),
           const SizedBox(height: AppDesign.gapStandard),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _statusChip(
-                isDark,
-                info.validated ? 'MODELO VALIDADO' : 'REVISAR MODELO',
-                statusColor,
-              ),
-              _statusChip(
-                  isDark, 'VERSIÓN ${info.model.version}', _blue(isDark)),
-              _statusChip(
-                isDark,
-                '${info.model.featureCount} VARIABLES',
-                _cyan(isDark),
-              ),
-            ],
+          Center(
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _statusChip(
+                  isDark,
+                  info.validated ? 'MODELO VALIDADO' : 'REVISAR MODELO',
+                  statusColor,
+                ),
+                _statusChip(
+                  isDark,
+                  'VERSIÓN ${info.model.version}',
+                  _blue(isDark),
+                ),
+                _statusChip(
+                  isDark,
+                  '${info.model.featureCount} VARIABLES',
+                  _cyan(isDark),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -405,10 +414,11 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
                     padding: const EdgeInsets.all(14),
                     decoration: _cardDecoration(isDark),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
                           item.$1.toUpperCase(),
+                          textAlign: TextAlign.center,
                           style: TextStyle(
                             color: _muted(isDark),
                             fontSize: AppDesign.fontMicro,
@@ -419,6 +429,7 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
                         const SizedBox(height: 8),
                         Text(
                           _percent(item.$2),
+                          textAlign: TextAlign.center,
                           style: TextStyle(
                             color: _success(isDark),
                             fontSize: AppDesign.fontMetric,
@@ -428,6 +439,7 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
                         const SizedBox(height: 8),
                         Text(
                           item.$3,
+                          textAlign: TextAlign.justify,
                           style: TextStyle(
                             color: _muted(isDark),
                             fontSize: AppDesign.fontMicro,
@@ -577,7 +589,8 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
 
   Widget _matrixCell(bool isDark, int value, String code, Color color) {
     return Container(
-      height: 86,
+      constraints: const BoxConstraints(minHeight: 86),
+      padding: const EdgeInsets.all(AppDesign.gapSmall),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(AppDesign.radiusSmall),
@@ -586,12 +599,15 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(
-            _count(value),
-            style: TextStyle(
-              color: color,
-              fontSize: AppDesign.fontResult,
-              fontWeight: FontWeight.w900,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              _count(value),
+              style: TextStyle(
+                color: color,
+                fontSize: AppDesign.fontResult,
+                fontWeight: FontWeight.w900,
+              ),
             ),
           ),
           Text(
@@ -617,10 +633,10 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
       padding: const EdgeInsets.all(14),
       decoration: _cardDecoration(isDark, accent: color),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
+            textAlign: TextAlign.center,
             style: TextStyle(
               color: _muted(isDark),
               fontSize: AppDesign.fontMicro,
@@ -630,7 +646,6 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
           const SizedBox(height: 5),
           FittedBox(
             fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
             child: Text(
               value,
               maxLines: 1,
@@ -810,7 +825,7 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
           label,
           style: TextStyle(
             color: _muted(isDark),
-            fontSize: 9,
+            fontSize: AppDesign.fontCaption,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -922,6 +937,7 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
                         alignment: Alignment.centerLeft,
                         child: Text(
                           feature.description,
+                          textAlign: TextAlign.justify,
                           style: TextStyle(
                             color: _muted(isDark),
                             fontSize: AppDesign.fontLabel,
@@ -1024,6 +1040,7 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
                     Expanded(
                       child: Text(
                         note,
+                        textAlign: TextAlign.justify,
                         style: TextStyle(
                           color: _muted(isDark),
                           fontSize: AppDesign.fontCaption,
@@ -1103,6 +1120,7 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
                 _buildTechnical(isDark, info),
                 const SizedBox(height: 18),
                 _buildNotes(isDark, info.notes),
+                const AppFooter(),
               ],
             ),
           ),
@@ -1155,19 +1173,22 @@ class _ModelInfoScreenState extends State<ModelInfoScreen> {
       body: Stack(
         children: [
           _buildBackground(isDark),
-          Column(
-            children: [
-              _buildHeader(isDark),
-              Expanded(
-                child: _loading
-                    ? Center(
-                        child: CircularProgressIndicator(color: _cyan(isDark)),
-                      )
-                    : _error != null
-                        ? _buildError(isDark)
-                        : _buildContent(isDark, _modelInfo!),
-              ),
-            ],
+          SafeArea(
+            top: false,
+            child: Column(
+              children: [
+                _buildHeader(isDark),
+                Expanded(
+                  child: _loading
+                      ? Center(
+                          child: CircularProgressIndicator(color: _cyan(isDark)),
+                        )
+                      : _error != null
+                          ? _buildError(isDark)
+                          : _buildContent(isDark, _modelInfo!),
+                ),
+              ],
+            ),
           ),
         ],
       ),

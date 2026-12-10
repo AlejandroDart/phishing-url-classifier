@@ -10,6 +10,7 @@
     <img src="https://img.shields.io/badge/F1%20h%C3%ADbrido-95.00%25-159957" alt="F1 híbrido 95.00%">
   </p>
   <p>Desarrollado por <strong>Alejandro Mayró Lena</strong></p>
+  <p><a href="INSTALACION.md">Instalación</a> · <a href="phishing-url-app/README.md">Aplicación</a> · <a href="phishing-url-api/README.md">API</a> · <a href="phishing-url-ai/README.md">Modelos</a></p>
   <p><a href="https://github.com/users/AlejandroDart/projects/1"><strong>Planificación y seguimiento</strong></a> | <a href="https://github.com/users/AlejandroDart/projects/1/views/5"><strong>Cronograma Gantt</strong></a></p>
 </div>
 
@@ -21,18 +22,19 @@ LinkShield AI es una solución académica de ciberseguridad que analiza una URL,
 
 El sistema está organizado como una arquitectura cliente-servidor: una aplicación Flutter consume una API REST desarrollada con Flask, mientras que los artefactos de inteligencia artificial se mantienen en un módulo independiente y reproducible mediante notebooks.
 
-## Capacidades principales
+## Funcionalidades
 
-- Análisis manual de URLs y captura visual mediante OCR.
-- Catálogo seleccionable de 14 modelos de clasificación.
-- Modelo recomendado `LinkShield Hybrid Ensemble` con F1-score de **95.00 %**.
-- Explicabilidad adaptada a cada familia: SHAP, permutación, oclusión de caracteres y reglas auditables.
-- Perfiles de sensibilidad agresivo, equilibrado y pasivo sin alterar la probabilidad del modelo.
-- Historial local con SQLite en Android e iOS e IndexedDB en navegador.
-- Almacenamiento global opcional y condicionado por consentimiento.
-- Dashboard, métricas, matriz de confusión e información del modelo activo.
-- Asistente Anita con arquitectura multiagente, RAG y soporte local mediante Ollama.
-- Interfaz adaptable con temas claro y oscuro.
+| Función | Qué permite hacer |
+|---|---|
+| **URL** | Pegar un enlace, escribirlo o capturarlo mediante OCR. El resultado muestra la clasificación, la probabilidad, el umbral y los factores del modelo. |
+| **Mensaje** | Pegar un SMS, correo o mensaje de WhatsApp, extraer los enlaces y analizar cada uno. El texto del mensaje se procesa en el dispositivo. |
+| **QR** | Leer un código con la cámara y revisar el dominio antes de iniciar el análisis. El enlace permanece cerrado. |
+| **Anita** | Consultar sobre phishing, recibir orientación ante incidentes y pedir una explicación del último análisis. Utiliza Ollama y una base de conocimiento local. |
+| **Historial y estadísticas** | Revisar análisis anteriores, copiar su resumen y consultar las estadísticas globales cuando se habilita el almacenamiento en PostgreSQL. |
+| **Configuración** | Elegir uno de los 14 modelos, ajustar el umbral con tres perfiles de sensibilidad y activar alertas de riesgo en móviles. |
+| **Videojuegos** | Practicar la identificación de señales de phishing con un quiz y una sopa de letras. |
+
+La aplicación ofrece temas claro y oscuro, historial local con SQLite o IndexedDB e información técnica del modelo activo, incluidas sus métricas, matriz de confusión y variables.
 
 ## Arquitectura
 
@@ -139,7 +141,14 @@ flutter analyze
 flutter test
 ```
 
-La verificación del segundo avance registró **105 pruebas backend**, **15 pruebas Flutter** y una prueba de persistencia IndexedDB ejecutada en Chrome. Se ejecutaron además 14 comprobaciones de aceptación técnica con cinco perfiles de prueba. En Chrome se verificó el flujo de selección de imagen, extracción OCR y análisis mediante la API. El 17 de noviembre de 2026, Alejandro Mayró Lena confirmó la ejecución y el funcionamiento de la aplicación en sus dispositivos Android e iOS. La auditoría de accesibilidad web forma parte de las actividades de cierre. Los requisitos de cada plataforma están en la [guía de la aplicación](phishing-url-app/README.md).
+| Componente | Verificación de esta versión |
+|---|---|
+| API | **115 pruebas automatizadas** aprobadas. En la ejecución local se verificaron la predicción, el catálogo de modelos, las estadísticas de PostgreSQL y la respuesta de Anita. |
+| Aplicación | **30 pruebas Flutter** aprobadas, incluidas la extracción de enlaces, la lectura de un resultado QR simulado y los permisos de alertas. |
+| Android y web | Compilación del APK de depuración para ARM64 y del cliente web en JavaScript. |
+| iOS | Ejecución en el simulador y prueba del análisis de mensajes y de Anita. La validación de captura por cámara requiere un dispositivo físico. |
+
+La [guía de la aplicación](phishing-url-app/README.md) detalla qué flujos requieren permisos o un dispositivo físico.
 
 ## Privacidad y seguridad
 

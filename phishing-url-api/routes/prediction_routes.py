@@ -2,6 +2,7 @@ import warnings
 
 from flask import Blueprint, current_app, jsonify, request
 
+from multiagent.orchestrator import multiagent_enabled, multiagent_orchestrator
 from services.prediction_service import prediction_service
 from services.model_info_service import ModelInfoService
 from services.model_registry_service import UnknownModelError, model_registry
@@ -24,6 +25,9 @@ def predict():
         store_global = data.get("store_global", False)
         model_id = data.get("model_id")
         sensitivity_profile = data.get("sensitivity_profile")
+        include_chat_context = data.get("include_chat_context", False)
+        if not isinstance(include_chat_context, bool):
+            return jsonify({"error": "include_chat_context debe ser booleano"}), 400
 
         if not isinstance(url, str) or not url.strip():
             return jsonify({"error": "No se proporciono ninguna URL"}), 400
@@ -43,7 +47,10 @@ def predict():
             model_id=model_id,
             sensitivity_profile=sensitivity_profile,
         )
-        return jsonify(result.to_dict())
+        payload = result.to_dict()
+        if include_chat_context and multiagent_enabled():
+            payload["scan_reference"] = multiagent_orchestrator.remember_scan(result)
+        return jsonify(payload)
 
     except (UnknownModelError, ValueError) as error:
         return jsonify({"error": str(error)}), 400

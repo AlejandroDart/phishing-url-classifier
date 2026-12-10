@@ -262,8 +262,8 @@ def test_follow_up_explains_reason_without_repeating_full_result():
     )
 
     assert result["generation_mode"] == "shap_reasoning_summary"
-    assert "combinar las 25 características" in result["answer"]
-    assert "empujó el riesgo" in result["answer"]
+    assert "debajo del umbral de alerta" in result["answer"]
+    assert "redujo la estimación" in result["answer"]
     assert "15.3% de probabilidad" not in result["answer"]
 
 

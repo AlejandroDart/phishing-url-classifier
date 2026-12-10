@@ -4,6 +4,7 @@ from urllib.parse import urlparse
 
 from multiagent.contracts import Intent
 from services.feature_knowledge import FEATURE_KNOWLEDGE
+from services.incident_guidance import incident_guidance
 
 
 EXPLICIT_URL_PATTERN = re.compile(
@@ -29,6 +30,11 @@ FOLLOW_UP_TERMS = (
     "puedo abrir",
     "debo abrir",
     "lo puedo abrir",
+    "lo abro",
+    "me recomiendas abrir",
+    "es fiable",
+    "es confiable",
+    "puedo pinchar",
     "puedo confiar",
     "que debo hacer",
     "que hago ahora",
@@ -39,6 +45,12 @@ FOLLOW_UP_TERMS = (
     "que modelo se uso",
     "que modelo analiz",
     "cual fue el modelo",
+    "con que modelo",
+    "que ia lo analizo",
+    "cual fue el puntaje",
+    "cuanto riesgo",
+    "que senales",
+    "que viste",
     "porcentaje",
     "que tan seguro",
     "que tan segura",
@@ -216,6 +228,8 @@ class CoordinatorAgent:
         has_previous_analysis: bool,
         history: list[dict] | None = None,
     ) -> Intent:
+        if incident_guidance(message):
+            return Intent.GENERAL_QUERY
         if self.extract_url(message):
             return Intent.URL_ANALYSIS
 
@@ -255,7 +269,7 @@ class CoordinatorAgent:
         follow_up_terms = (*FOLLOW_UP_TERMS, *FEATURE_FOLLOW_UP_TERMS)
         if has_previous_analysis and (
             any(term in normalized for term in follow_up_terms)
-            or re.fullmatch(r"[¿\s]*y ahora[?!.\s]*", normalized)
+            or re.fullmatch(r"[¿\s]*y (?:ahora|eso)[?!.\s]*", normalized)
         ):
             return Intent.ANALYSIS_FOLLOW_UP
 

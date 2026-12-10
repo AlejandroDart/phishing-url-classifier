@@ -1,5 +1,9 @@
 package com.example.detector_url
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
 import android.app.UiModeManager
 import android.net.Uri
@@ -15,6 +19,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private val riskChannelId = "phishing_risk"
     private val channelName = "detector_url/shared_text"
     private var channel: MethodChannel? = null
     private var pendingSharedText: String? = null
@@ -33,6 +38,24 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             } else {
                 recognizeText(call.arguments as? String, result)
+            }
+        }
+
+        MethodChannel(messenger, "detector_url/risk_notifications").setMethodCallHandler { call, result ->
+            val manager = getSystemService(NotificationManager::class.java)
+            when (call.method) {
+                "isAllowed" -> result.success(riskNotificationsAllowed(manager))
+                "showAlert" -> {
+                    if (riskNotificationsAllowed(manager)) {
+                        try {
+                            showRiskNotification(manager)
+                        } catch (_: SecurityException) {
+                            // The system permission can change between the check and delivery.
+                        }
+                    }
+                    result.success(null)
+                }
+                else -> result.notImplemented()
             }
         }
 
@@ -70,6 +93,51 @@ class MainActivity : FlutterActivity() {
 
             override fun notImplemented() = Unit
         })
+    }
+
+    private fun riskNotificationsAllowed(manager: NotificationManager): Boolean {
+        if (!manager.areNotificationsEnabled()) return false
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            manager.getNotificationChannel(riskChannelId)?.importance !=
+            NotificationManager.IMPORTANCE_NONE
+    }
+
+    private fun showRiskNotification(manager: NotificationManager) {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    riskChannelId,
+                    "Notificaciones de riesgo",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+            )
+            Notification.Builder(this, riskChannelId)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this).setPriority(Notification.PRIORITY_HIGH)
+        }
+
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        if (launchIntent != null) {
+            builder.setContentIntent(
+                PendingIntent.getActivity(
+                    this, 0, launchIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+        }
+        manager.notify(
+            1,
+            builder.setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle("Posible phishing")
+                .setContentText("Revisa el resultado del análisis en LinkShield.")
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setAutoCancel(true)
+                .build()
+        )
     }
 
     private fun recognizeText(path: String?, result: MethodChannel.Result) {

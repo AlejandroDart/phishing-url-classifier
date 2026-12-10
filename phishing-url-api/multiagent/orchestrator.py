@@ -13,12 +13,16 @@ from multiagent.agents import (
 from multiagent.contracts import ConversationContext, Intent
 from multiagent.events import EventTracer
 from multiagent.memory import ShortTermMemory, short_term_memory
-from services.prediction_service import prediction_service
+from services.prediction_service import PredictionResult, prediction_service
 from services.rag_service import rag_service
 from services.sensitivity_service import normalize_sensitivity_profile
 
 
 logger = logging.getLogger(__name__)
+
+
+class ScanReferenceExpiredError(ValueError):
+    pass
 
 
 class MultiAgentOrchestrator:
@@ -39,7 +43,19 @@ class MultiAgentOrchestrator:
             rag_service
         )
         self.memory = memory or short_term_memory
+        self.scan_contexts = ShortTermMemory(ttl_seconds=1800, max_conversations=300)
         self.repository = repository or agent_repository
+
+    def remember_scan(self, prediction: PredictionResult) -> str:
+        reference = uuid.uuid4().hex
+        analysis = AnalysisAgent.from_prediction(prediction, reference)
+        self.scan_contexts.put(ConversationContext(
+            conversation_id=reference,
+            interaction_id=reference,
+            analysis=analysis,
+            decision=self.decision_agent.decide(analysis),
+        ))
+        return reference
 
     def _load_context(
         self,
@@ -66,6 +82,7 @@ class MultiAgentOrchestrator:
         store_global: bool = False,
         model_id: str | None = None,
         sensitivity_profile: str | None = None,
+        scan_reference: str | None = None,
     ) -> dict:
         interaction_id = str(uuid.uuid4())
         conversation_id = conversation_id or str(uuid.uuid4())
@@ -73,10 +90,25 @@ class MultiAgentOrchestrator:
         tracer = EventTracer(interaction_id)
         sensitivity_profile = normalize_sensitivity_profile(sensitivity_profile)
 
-        previous_context = self._load_context(
-            conversation_id,
-            allow_persistent=store_global,
-        )
+        if scan_reference is not None:
+            scan_context = self.scan_contexts.get(scan_reference)
+            if scan_context is None:
+                raise ScanReferenceExpiredError(
+                    "Este resultado ya no está en memoria. Vuelve a analizar el enlace "
+                    "y usa Preguntar a Anita desde el nuevo resultado."
+                )
+            previous_context = ConversationContext(
+                conversation_id=conversation_id,
+                interaction_id=scan_context.interaction_id,
+                analysis=scan_context.analysis,
+                decision=scan_context.decision,
+            )
+            self.memory.put(previous_context)
+        else:
+            previous_context = self._load_context(
+                conversation_id,
+                allow_persistent=store_global,
+            )
         with tracer.operation(
             "intent_identified",
             self.coordinator.name,

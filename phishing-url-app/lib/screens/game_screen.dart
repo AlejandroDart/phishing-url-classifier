@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_design.dart';
 import '../widgets/app_content_width.dart';
+import '../widgets/app_footer.dart';
 import '../widgets/robot_rain_overlay.dart';
 
 class GameScreen extends StatefulWidget {
@@ -693,7 +694,6 @@ class _GameScreenState extends State<GameScreen> {
           const SizedBox(height: AppDesign.gapRegular),
           Text(
             message,
-            textAlign: TextAlign.justify,
             style: TextStyle(
               color: _subtleTextColor(isDark),
               fontSize: AppDesign.fontBody,
@@ -761,7 +761,7 @@ class _GameScreenState extends State<GameScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'SOPA DE L.',
+                      'SOPA DE LETRAS',
                       style: TextStyle(
                         color: accentColor,
                         fontSize: AppDesign.fontSectionTitle,
@@ -1272,47 +1272,6 @@ class _GameScreenState extends State<GameScreen> {
     });
   }
 
-  Widget _buildBottomInfo(bool isDark) {
-    return Column(
-      children: [
-        const SizedBox(height: AppDesign.gapStandard),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.shield_outlined,
-              color: _primaryGlow(isDark),
-              size: AppDesign.footerIconSize,
-            ),
-            const SizedBox(width: AppDesign.footerIconGap),
-            Icon(
-              Icons.key_outlined,
-              color: _primaryGlow(isDark),
-              size: AppDesign.footerIconSize,
-            ),
-            const SizedBox(width: AppDesign.footerIconGap),
-            Icon(
-              Icons.fingerprint,
-              color: _primaryGlow(isDark),
-              size: AppDesign.footerIconSize,
-            ),
-          ],
-        ),
-        const SizedBox(height: AppDesign.gapContent),
-        Text(
-          '© 2026 Alejandro Mayró Lena',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: _primaryGlow(isDark),
-            fontSize: AppDesign.fontLabel,
-            letterSpacing: 2,
-          ),
-        ),
-        const SizedBox(height: AppDesign.gapLarge),
-      ],
-    );
-  }
-
   Widget _buildBottomNavigation(bool isDark) {
     const selectedIndex = 3;
 
@@ -1394,7 +1353,7 @@ class _GameScreenState extends State<GameScreen> {
                         _buildQuizGame(isDark),
                         const SizedBox(height: AppDesign.gapBetweenCards),
                         _buildWordSearchGame(isDark),
-                        _buildBottomInfo(isDark),
+                        const AppFooter(),
                       ],
                     ),
                   ),

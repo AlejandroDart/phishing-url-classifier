@@ -154,6 +154,14 @@ class ExplainabilityAgent:
         return None
 
     @staticmethod
+    def _factor_scope(factor) -> str:
+        if factor.get("scope") == "branch_probability":
+            return f" en la rama {factor.get('source_name') or 'del modelo'}"
+        if factor.get("scope") == "observed_rule":
+            return " como peso de la regla heurística"
+        return ""
+
+    @staticmethod
     def _feature_top_factors(shap_data: dict) -> list:
         return (
             shap_data.get("feature_factors")
@@ -177,6 +185,8 @@ class ExplainabilityAgent:
             "explica la probabilidad",
             "porcentaje",
             "nivel de probabilidad",
+            "cual fue el puntaje",
+            "cuanto riesgo",
         )) or (
             "probabilidad" in normalized_question
             and any(term in normalized_question for term in (
@@ -194,6 +204,9 @@ class ExplainabilityAgent:
             "como procedo",
             "puedo abrir",
             "debo abrir",
+            "lo abro",
+            "me recomiendas abrir",
+            "puedo pinchar",
             "recomendacion",
         )) or re.fullmatch(r"[¿\s]*y ahora[?!.\s]*", normalized_question)
         asks_for_verdict = any(term in normalized_question for term in (
@@ -203,6 +216,8 @@ class ExplainabilityAgent:
             "es peligrosa",
             "puedo confiar",
             "es phishing entonces",
+            "es fiable",
+            "es confiable",
         ))
         asks_for_analyzed_url = any(term in normalized_question for term in (
             "cual fue la url",
@@ -221,6 +236,7 @@ class ExplainabilityAgent:
         if any(term in normalized_question for term in (
             "que modelo usaste", "que modelo utilizaste", "que modelo se uso",
             "que modelo analiz", "cual fue el modelo",
+            "con que modelo", "que ia lo analizo",
         )):
             return cls._fact_response(
                 f"El último análisis utilizó {analysis.model_name or analysis.model_id}.",
@@ -362,6 +378,8 @@ class ExplainabilityAgent:
             "caracteristica principal",
             "variable principal",
             "senal principal",
+            "que senales viste",
+            "que viste de raro",
             "mayor peso",
         )) or (
             "influy" in normalized_question and "mas" in normalized_question
@@ -426,7 +444,8 @@ class ExplainabilityAgent:
             return {
                 "answer": (
                     f"{label}: {description[:1].lower() + description[1:]} "
-                    f"{value_meaning} En este análisis aportó {points:.1f} puntos "
+                    f"{value_meaning} En este análisis aportó {points:.1f} puntos"
+                    f"{cls._factor_scope(requested_factor)} "
                     f"y {direction} la probabilidad de phishing respecto de la base; "
                     "es una influencia del modelo, no una prueba aislada sobre el sitio."
                 ),
@@ -500,8 +519,8 @@ class ExplainabilityAgent:
                     f"La característica con mayor influencia fue {label}. "
                     f"{description} {value_meaning} En este análisis fue la señal "
                     f"más importante: {effect} la probabilidad de phishing en "
-                    f"{abs(shap_value) * 100:.1f} puntos respecto de la base. "
-                    "No determina el resultado por sí sola."
+                    f"{abs(shap_value) * 100:.1f} puntos{cls._factor_scope(factor)} "
+                    "respecto de la base. No determina el resultado por sí sola."
                 ),
                 "shap_top_factor",
             )
@@ -534,7 +553,8 @@ class ExplainabilityAgent:
                     f"La característica con menor influencia fue {label}. "
                     f"{description} {value_meaning} Fue la señal con menor impacto "
                     f"absoluto: {effect} la probabilidad de phishing en "
-                    f"{abs(shap_value) * 100:.1f} puntos respecto de la base."
+                    f"{abs(shap_value) * 100:.1f} puntos{cls._factor_scope(factor)} "
+                    "respecto de la base."
                 ),
                 "shap_least_factor",
             )
@@ -598,23 +618,26 @@ class ExplainabilityAgent:
         if asks_why and top_factors:
             details = []
             for factor in top_factors:
-                feature = factor.get("feature", "")
-                label = factor.get("display_name", feature)
-                effect = (
-                    "empujó el riesgo hacia arriba"
-                    if float(factor.get("shap_value", 0)) > 0
-                    else "empujó el riesgo hacia abajo"
-                )
-                details.append(
-                    f"{label} {effect} en "
-                    f"{abs(float(factor.get('shap_value', 0))) * 100:.1f} puntos"
-                )
+                label = factor.get("display_name", factor.get("feature"))
+                value = float(factor.get("shap_value", 0))
+                effect = "aumentó" if value > 0 else "redujo" if value < 0 else "no cambió"
+                scope = cls._factor_scope(factor)
+                if factor.get("scope") == "observed_rule":
+                    details.append(f"La regla {label} se activó")
+                else:
+                    details.append(
+                        f"{label} {effect} la estimación en {abs(value) * 100:.1f} puntos{scope}"
+                    )
+            decision_text = (
+                "La estimación alcanzó el umbral de alerta."
+                if analysis.classification == "phishing"
+                else "La estimación quedó por debajo del umbral de alerta."
+            )
             return cls._shap_response(
                 (
-                    "El modelo llegó a esa conclusión al combinar las 25 características "
-                    f"extraídas de la URL y del sitio. Las señales decisivas fueron: "
-                    f"{'; '.join(details)}. La clasificación corresponde al efecto "
-                    "conjunto de todas ellas."
+                    f"{decision_text} El análisis destacó estas señales: "
+                    f"{'; '.join(details)}. La etiqueta refleja el resultado del modelo "
+                    "y el contexto del mensaje también importa."
                 ),
                 "shap_reasoning_summary",
             )
@@ -663,12 +686,13 @@ class ExplainabilityAgent:
                 impact_points = abs(float(factor.get("shap_value", 0))) * 100
                 summaries.append(
                     f"{factor.get('display_name', factor.get('feature'))} {effect} "
-                    f"{impact_points:.1f} puntos"
+                    f"{impact_points:.1f} puntos{ExplainabilityAgent._factor_scope(factor)}"
                 )
             base_probability = analysis.shap_explanation.get("base_probability")
             base_text = (
                 f" desde una base de {float(base_probability) * 100:.1f}%"
                 if base_probability is not None
+                and analysis.shap_explanation.get("feature_factor_scope") != "branch_diagnostics"
                 else ""
             )
             factor_text = (

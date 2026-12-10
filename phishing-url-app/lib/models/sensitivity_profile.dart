@@ -24,8 +24,11 @@ enum SensitivityProfile {
       };
 
   String get shortDescription => switch (this) {
-        SensitivityProfile.aggressive => 'Más alertas preventivas',
-        SensitivityProfile.balanced => 'Usa el umbral del modelo',
-        SensitivityProfile.passive => 'Menos alertas preventivas',
+        SensitivityProfile.aggressive =>
+          'Genera alertas incluso con un riesgo estimado más bajo.',
+        SensitivityProfile.balanced =>
+          'Mantiene la sensibilidad predeterminada del modelo.',
+        SensitivityProfile.passive =>
+          'Genera alertas a partir de un riesgo estimado más alto.',
       };
 }
