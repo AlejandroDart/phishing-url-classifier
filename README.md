@@ -58,6 +58,7 @@ flowchart LR
 | `phishing-url-ai` | Datos, entrenamiento, evaluación y exportación de modelos | [Modelos de IA](phishing-url-ai/README.md) |
 | `phishing-url-api` | Inferencia, explicabilidad, persistencia y sistema multiagente | [API REST](phishing-url-api/README.md) |
 | `phishing-url-app` | Aplicación Flutter para Android, iOS y navegador | [Aplicación](phishing-url-app/README.md) |
+| `servidor` | Entorno virtualizado propuesto y validación del despliegue | [Servidor local](servidor/README.md) |
 
 La [documentación de Anita](phishing-url-api/MULTIAGENT.md) detalla los agentes, la memoria conversacional, la persistencia y las trazas.
 
@@ -160,7 +161,7 @@ La [guía de la aplicación](phishing-url-app/README.md) detalla qué flujos req
 
 ## Estado del proyecto
 
-Proyecto académico y experimental en desarrollo. La arquitectura, los modelos y las métricas están documentados para facilitar su reproducción, evaluación y evolución.
+LinkShield AI está integrado y verificado en el entorno académico local. La [guía del servidor](servidor/README.md) define el traslado previsto a una máquina virtual Ubuntu Server 24.04 LTS ARM64 y las comprobaciones de arranque, conectividad y recuperación.
 
 ## Planificación y seguimiento
 
