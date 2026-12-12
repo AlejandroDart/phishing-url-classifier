@@ -9,6 +9,8 @@ load_dotenv()
 
 _db_pool = None
 _pool_lock = threading.Lock()
+_POOL_SIZE = 5
+_connection_slots = threading.BoundedSemaphore(_POOL_SIZE)
 
 
 def _get_pool():
@@ -18,7 +20,7 @@ def _get_pool():
         if _db_pool is None:
             _db_pool = pool.ThreadedConnectionPool(
                 minconn=1,
-                maxconn=5,
+                maxconn=_POOL_SIZE,
                 host=os.getenv("DB_HOST", "localhost"),
                 port=os.getenv("DB_PORT", "5432"),
                 user=os.getenv("DB_USER", "postgres"),
@@ -30,11 +32,20 @@ def _get_pool():
 
 
 def get_connection():
-    return _get_pool().getconn()
+    if not _connection_slots.acquire(timeout=5):
+        raise pool.PoolError("Tiempo de espera agotado al solicitar una conexión")
+    try:
+        return _get_pool().getconn()
+    except BaseException:
+        _connection_slots.release()
+        raise
 
 
 def release_connection(connection):
-    _get_pool().putconn(connection)
+    try:
+        _get_pool().putconn(connection)
+    finally:
+        _connection_slots.release()
 
 
 @contextmanager

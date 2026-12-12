@@ -150,7 +150,7 @@ class PredictionService:
     @staticmethod
     def _keras_tabular_probability(model, scaled_features) -> float:
         return float(np.asarray(
-            model.predict(scaled_features, verbose=0)
+            model(scaled_features.to_numpy(), training=False)
         ).reshape(-1)[0])
 
     @classmethod
@@ -351,22 +351,31 @@ class PredictionService:
         names = list(runtime.entry["branches"])
         values = details["components"]
         model = runtime.model["meta_classifier"]
-        baseline = {name: 0.5 for name in names}
-
-        def value_of(active):
-            row = {name: values[name] if name in active else baseline[name] for name in names}
-            frame = pd.DataFrame([row], columns=names)
-            return float(model.predict_proba(frame)[0, 1])
+        n = len(names)
+        coalitions = [
+            frozenset(subset)
+            for size in range(n + 1)
+            for subset in combinations(names, size)
+        ]
+        # Each coalition is shared across branches. Score all of them in one batch.
+        frame = pd.DataFrame([
+            [values[name] if name in active else 0.5 for name in names]
+            for active in coalitions
+        ], columns=names)
+        coalition_probability = dict(zip(
+            coalitions, model.predict_proba(frame)[:, 1].tolist(), strict=True,
+        ))
 
         contributions = {name: 0.0 for name in names}
-        n = len(names)
         for name in names:
             others = [item for item in names if item != name]
             for size in range(len(others) + 1):
                 weight = factorial(size) * factorial(n - size - 1) / factorial(n)
                 for subset in combinations(others, size):
-                    active = set(subset)
-                    contributions[name] += weight * (value_of(active | {name}) - value_of(active))
+                    active = frozenset(subset)
+                    contributions[name] += weight * (
+                        coalition_probability[active | {name}] - coalition_probability[active]
+                    )
 
         labels = {
             "random_forest": "Random Forest Top 25", "mlp_regularized": "MLP regularizada",
@@ -378,7 +387,7 @@ class PredictionService:
             values[name], contributions[name],
         ) for name in names]
         ranked = sorted(factors, key=lambda item: item["absolute_impact"], reverse=True)
-        base = value_of(set())
+        base = coalition_probability[frozenset()]
         feature_explanation = self._hybrid_feature_factors(
             runtime,
             details,

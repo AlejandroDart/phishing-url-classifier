@@ -156,12 +156,22 @@ class ModelRegistryService:
         return keras.models.load_model(path)
 
     def _load_hybrid(self, entry: dict[str, Any]) -> dict[str, Any]:
+        import tensorflow as tf
+
         artifacts = entry.get("artifacts", {})
+        forest = joblib.load(self._safe_path(artifacts["random_forest"]))
+        # Requests already run concurrently. Avoid a second thread pool per URL.
+        forest.n_jobs = 1
+        neural_branches = {
+            branch: tf.function(
+                self._load_keras(self._safe_path(artifacts[branch])),
+                reduce_retracing=True,
+            )
+            for branch in ("mlp_regularized", "cnn_1d", "gru")
+        }
         return {
-            "random_forest": joblib.load(self._safe_path(artifacts["random_forest"])),
-            "mlp_regularized": self._load_keras(self._safe_path(artifacts["mlp_regularized"])),
-            "cnn_1d": self._load_keras(self._safe_path(artifacts["cnn_1d"])),
-            "gru": self._load_keras(self._safe_path(artifacts["gru"])),
+            "random_forest": forest,
+            **neural_branches,
             "meta_classifier": joblib.load(self._safe_path(artifacts["meta_classifier"])),
         }
 
