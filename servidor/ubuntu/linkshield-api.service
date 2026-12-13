@@ -1,0 +1,24 @@
+[Unit]
+Description=API LinkShield AI
+After=network-online.target postgresql.service ollama.service
+Wants=network-online.target ollama.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=linkshield
+Group=linkshield
+StateDirectory=linkshield
+Environment=HOME=/var/lib/linkshield
+EnvironmentFile=/etc/linkshield/api.env
+WorkingDirectory=/opt/linkshield/codigo/phishing-url-api
+ExecStart=/opt/linkshield/venv-verificado/bin/gunicorn --bind 127.0.0.1:5058 --workers 1 --threads 16 --timeout 120 --no-control-socket app:app
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

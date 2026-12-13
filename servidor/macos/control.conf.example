@@ -1,0 +1,15 @@
+# Copiar a ~/Library/Application Support/LinkShield Demo/control.conf.
+UTM_VM_ID=''
+IOS_DEVICE_ID=''
+ANDROID_AVD=''
+LINKSHIELD_HOST='linkshield-ubuntu.local'
+# IOS_APP_ID='com.example.detectorUrl'
+# ANDROID_APP_ID='com.example.detector_url'
+# LINKSHIELD_CA="$HOME/Library/Application Support/LinkShield Demo/ca.crt"
+# UTM_APP_PATH='/Applications/UTM.app'
+# ANDROID_HOME="$HOME/Library/Android/sdk"
+
+# Opcional: apagado por SSH con clave y huella verificadas.
+# LINKSHIELD_SSH_USER=''
+# LINKSHIELD_SSH_KEY=''
+# LINKSHIELD_SSH_KNOWN_HOSTS=''

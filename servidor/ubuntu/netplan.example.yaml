@@ -1,0 +1,13 @@
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    linklan:
+      # Sustituir por la dirección MAC del adaptador en puente de UTM.
+      match:
+        macaddress: "02:00:00:00:00:01"
+      set-name: linklan
+      dhcp4: true
+      dhcp6: false
+      accept-ra: false
+      optional: true

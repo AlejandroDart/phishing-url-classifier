@@ -12,7 +12,7 @@ LinkShield AI integra una aplicación Flutter, una API Flask y un catálogo de m
 - PostgreSQL para habilitar el historial global y las estadísticas.
 - Ollama y un modelo local instalado para las respuestas generativas opcionales de Anita.
 
-El traslado previsto al servidor de laboratorio se documenta en la [guía de la máquina virtual](servidor/README.md).
+El despliegue directo de la máquina virtual en la red local se documenta en la [guía del servidor](servidor/README.md).
 
 Los comandos parten de la raíz del repositorio, salvo donde se indique otra carpeta. Los ejemplos utilizan el puerto `5058` para la API; cualquier cambio de puerto debe reflejarse en `API_BASE_URL`.
 
@@ -97,7 +97,7 @@ Crea `phishing-url-app/.vscode/api.local.json`:
 | Emulador de Android en el equipo anfitrión | `http://10.0.2.2:5058` |
 | Teléfono físico en la misma red | `http://IP_DEL_SERVIDOR:5058` |
 
-La dirección y el puerto deben coincidir con el servicio Flask. En las compilaciones móviles de depuración y perfil, **Configuración → Configurar IP de la API** permite cambiar esa dirección. Para web, configura `CORS_ALLOWED_ORIGINS` con el origen exacto del cliente, incluido el puerto.
+La dirección y el puerto deben coincidir con el servicio Flask. En las apps móviles, **Configuración → Conexión con el servidor** permite elegir entre detección automática e ingreso manual. Para el despliegue en Ubuntu utiliza los valores HTTPS indicados en la guía del servidor. Para web, configura `CORS_ALLOWED_ORIGINS` con el origen exacto del cliente, incluido el puerto.
 
 Desde `phishing-url-app`:
 

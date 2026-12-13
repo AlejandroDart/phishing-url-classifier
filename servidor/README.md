@@ -46,6 +46,10 @@ Instalar [el script de renovación](ubuntu/linkshield-renovar-red) en `/usr/loca
 
 Los clientes deben compartir la red local con Ubuntu. La detección automática depende del tráfico multicast de DNS-SD y la conexión manual requiere acceso TCP al puerto 8443. Las redes que aíslan a sus clientes impiden ambos accesos.
 
+## Copia reproducible
+
+La [guía de restauración](ubuntu/RESTAURAR.md) reúne las plantillas de Ubuntu, Nginx, PostgreSQL, Ollama y systemd para reconstruir el entorno. El catálogo de modelos y las migraciones están en el repositorio. El [código fuente de los controles de macOS](macos/README.md) permite reconstruir los accesos del escritorio.
+
 ## Secuencia de instalación
 
 1. Crear la VM de tipo **Virtualize** en UTM con la [imagen de instalación de Ubuntu Server 24.04 LTS ARM64](https://cdimage.ubuntu.com/ubuntu/releases/24.04/release/). Registrar la versión exacta instalada con `cat /etc/os-release` y la arquitectura con `uname -m`.
