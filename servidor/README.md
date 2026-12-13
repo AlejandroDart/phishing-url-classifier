@@ -1,20 +1,20 @@
 # Servidor local virtualizado
 
-LinkShield AI se validó en el entorno local de desarrollo. Esta guía define el entorno propuesto para trasladar la API, PostgreSQL, Ollama y los modelos a una máquina virtual de laboratorio en el Mac. La instalación y las pruebas en la máquina virtual están pendientes.
+LinkShield AI se instaló y verificó el 12 de diciembre de 2026 en una máquina virtual Ubuntu Server en UTM. La VM ejecuta la API, PostgreSQL, Ollama, los modelos y el cliente Flutter Web para uso en la red de laboratorio.
 
 ## Versiones de referencia
 
 | Componente | Versión o configuración |
 | --- | --- |
 | Aplicación Flutter | `1.0.0+1` en el manifiesto de la versión evaluada |
-| Código evaluado | [Revisión `371d7c2c`](https://github.com/AlejandroDart/phishing-url-classifier/commit/371d7c2c49a2f31058da5befa0cde0753ce39511) |
-| Sistema invitado | Ubuntu Server 24.04 LTS, ARM64, virtualizado en UTM sobre Apple Silicon |
-| API | Flask con Python 3.12 y Gunicorn como servidor WSGI |
-| Persistencia | PostgreSQL 16, con la actualización de mantenimiento disponible al instalar |
-| Asistente | Ollama con `qwen3:4b-instruct` como referencia de laboratorio |
+| Backend desplegado | [Revisión `9930385`](https://github.com/AlejandroDart/phishing-url-classifier/commit/99303854f4a6e2a679d34ba12560d3cf44c23705) |
+| Sistema invitado | Ubuntu Server 24.04.5 LTS ARM64, UTM con virtualización de Apple, 8 vCPU, 16 GB de RAM y disco virtual de 64 GB |
+| API | Flask con Python 3.12, Gunicorn como servidor WSGI y Nginx 1.24 como proxy HTTPS |
+| Persistencia | PostgreSQL 16.16 y las cuatro migraciones del repositorio |
+| Asistente | Ollama 0.40.22 con `qwen3:4b-instruct` |
 | Detección de phishing | 14 modelos del catálogo y sus artefactos de inferencia, incluido LinkShield Hybrid Ensemble |
 
-Se reutiliza el equipo del proyecto porque una demostración en red local no requiere una instancia de nube permanente. Así se evita contratar cómputo, almacenamiento, respaldos y transferencia para esta etapa. La disponibilidad dependerá del Mac, la máquina virtual y la red local. La asignación de CPU, memoria y disco se ajustará según el tiempo de inicio, el consumo de los modelos y la latencia observada.
+Se reutiliza el equipo del proyecto porque una demostración en red local no requiere una instancia de nube permanente. Así se evita contratar cómputo, almacenamiento, respaldos y transferencia para esta etapa. La disponibilidad dependerá del Mac, la máquina virtual y la red local. La máquina virtual usa un disco disperso y puede arrancar con los servicios habilitados en systemd.
 
 ## Arquitectura y red
 
@@ -29,6 +29,14 @@ Proxy inverso en Ubuntu ──► Gunicorn / Flask (127.0.0.1:5058)
 ```
 
 El disco de Ubuntu se crea como archivo de UTM. El Mac mantiene su sistema y sus particiones. En la red de laboratorio se habilita únicamente el acceso al proxy desde los clientes autorizados. Se debe comprobar que un teléfono en esa red pueda resolver y alcanzar el nombre del servidor antes de configurar **Configuración → Configurar IP de la API** en la app. El certificado debe ser válido para ese nombre y reconocido por los clientes. Flutter Web requiere un origen autorizado en `CORS_ALLOWED_ORIGINS`, con esquema, nombre y puerto exactos. Mantener Ollama y PostgreSQL accesibles solo desde la VM.
+
+## Acceso y comprobaciones
+
+- La API se consume en `https://IP_DEL_MAC:8443` desde la misma red Wi-Fi. El usuario de laboratorio instala el certificado de la CA local en los clientes que deban confiar en esa conexión y configura la URL completa en **Configuración → Configurar IP de la API** en las compilaciones móviles que permiten cambiarla.
+- El cliente web está en `https://IP_DEL_MAC:8443/app/`. Nginx solicita las credenciales de laboratorio y reenvía sus solicitudes a la API con un encabezado de servicio. La compilación web usa la misma procedencia y no incorpora la clave de la API.
+- Un reenvío SSH autenticado por clave publica el puerto HTTPS en la interfaz Wi-Fi del Mac. El TLS se termina en Nginx, dentro de la VM. PostgreSQL, Ollama y Gunicorn escuchan en la interfaz de bucle local de Ubuntu.
+- Se comprobó desde el Mac el certificado, el acceso al cliente web, el catálogo de 14 modelos y una predicción con explicación. Se verificó la copia de las 15 mediciones de demostración y una consulta a Anita con Ollama operativo. La API raíz también respondió en Safari del simulador iOS.
+- Para arrancar o detener el entorno se usa la VM **LinkShield Ubuntu** en UTM. En el entorno de laboratorio, los servicios `postgresql`, `ollama`, `nginx` y `linkshield-api` se inician con Ubuntu.
 
 ## Secuencia de instalación
 
@@ -50,7 +58,7 @@ El disco de Ubuntu se crea como archivo de UTM. El Mac mantiene su sistema y sus
 | Clientes | Android, iOS y web acceden por HTTPS al entorno de laboratorio. Registrar la versión del cliente y los flujos probados en cada plataforma. |
 | Rendimiento y recuperación | Registrar p50, p95 y respuestas válidas con la configuración efectiva. Probar la restauración del respaldo en una base de prueba. |
 
-Los endpoints de catálogo, predicción y chat requieren `X-API-KEY`. Para una publicación pública se deberá validar autenticación de usuarios y protección de credenciales en el backend. Las evidencias de pruebas se registrarán en [GitHub Projects](https://github.com/users/AlejandroDart/projects/1/views/3). La revisión de diciembre conserva sus resultados de laboratorio como línea de referencia.
+Los endpoints de catálogo, predicción y chat requieren `X-API-KEY`. Para una publicación pública se deberá validar autenticación de usuarios y protección de credenciales en el backend. El seguimiento se registra en [GitHub Projects](https://github.com/users/AlejandroDart/projects/1/views/3). La revisión de diciembre conserva sus resultados de laboratorio como línea de referencia.
 
 ## Documentación relacionada
 
