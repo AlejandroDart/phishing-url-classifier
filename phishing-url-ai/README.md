@@ -1,16 +1,8 @@
 <div align="center">
-  <img src="../phishing-url-app/assets/images/app_icon.png" alt="Logo de LinkShield AI" width="96">
-  <h1>LinkShield AI · Modelos de inteligencia artificial</h1>
-  <p><strong>Entrenamiento reproducible de modelos clásicos, redes neuronales, secuencias de caracteres y un ensamble híbrido explicable.</strong></p>
-  <p>
-    <img src="https://img.shields.io/badge/Modelos-14-0EA5E9" alt="14 modelos">
-    <img src="https://img.shields.io/badge/Variables%20tabulares-25-14B8A6" alt="25 variables">
-    <img src="https://img.shields.io/badge/F1%20h%C3%ADbrido-95.00%25-159957" alt="F1 híbrido 95.00%">
-    <img src="https://img.shields.io/badge/Explicabilidad-SHAP%20%7C%20Oclusi%C3%B3n-7C3AED" alt="Explicabilidad">
-  </p>
+  <h1><img src="../docs/readme/modelos.png" alt="LinkShield AI · Entrenamiento y modelos"></h1>
+  <p><strong>Datos, evaluación y artefactos reproducibles del clasificador de phishing.</strong></p>
+  <p><a href="#dataset">Dataset</a> · <a href="#notebooks">Notebooks</a> · <a href="#resultados-del-modelo-recomendado">Resultados</a> · <a href="#reproducción">Reproducción</a> · <a href="../README.md">Inicio del proyecto</a></p>
 </div>
-
----
 
 ## Objetivo
 

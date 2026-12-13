@@ -1,16 +1,8 @@
 <div align="center">
-  <img src="../phishing-url-app/assets/images/app_icon.png" alt="Logo de LinkShield AI" width="96">
-  <h1>LinkShield AI · API REST</h1>
-  <p><strong>Backend Flask para inferencia multimodelo, explicabilidad, persistencia y coordinación multiagente.</strong></p>
-  <p>
-    <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python">
-    <img src="https://img.shields.io/badge/Flask-REST-000000?logo=flask&logoColor=white" alt="Flask">
-    <img src="https://img.shields.io/badge/PostgreSQL-Opcional-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL">
-    <img src="https://img.shields.io/badge/Tests-105%20aprobados-159957" alt="105 tests aprobados">
-  </p>
+  <h1><img src="../docs/readme/api.png" alt="LinkShield AI · API REST"></h1>
+  <p><strong>Servicio Flask para clasificación, explicabilidad y consultas a Anita.</strong></p>
+  <p><a href="#instalación">Instalación</a> · <a href="#endpoints">Endpoints</a> · <a href="#ejemplo-de-predicción">Ejemplo de predicción</a> · <a href="#sistema-multiagente">Anita</a> · <a href="../README.md">Inicio del proyecto</a></p>
 </div>
-
----
 
 ## Descripción
 

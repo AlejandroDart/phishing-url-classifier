@@ -1,4 +1,8 @@
-# Servidor local virtualizado
+<div align="center">
+  <h1><img src="../docs/readme/servidor.png" alt="LinkShield AI · Servidor Ubuntu"></h1>
+  <p><strong>Despliegue reproducible en UTM y acceso directo por HTTPS en la red local.</strong></p>
+  <p><a href="#arquitectura-y-red">Arquitectura</a> · <a href="#acceso-y-comprobaciones">Conexión</a> · <a href="ubuntu/RESTAURAR.md">Restauración de Ubuntu</a> · <a href="macos/README.md">Controles de escritorio</a> · <a href="../README.md">Inicio del proyecto</a></p>
+</div>
 
 LinkShield AI se instaló y verificó el 12 de diciembre de 2026 en una máquina virtual Ubuntu Server en UTM. La VM ejecuta la API, PostgreSQL, Ollama, los modelos y el cliente Flutter Web para uso en la red de laboratorio.
 

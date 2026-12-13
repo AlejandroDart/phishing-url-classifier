@@ -1,20 +1,9 @@
 <div align="center">
-  <img src="phishing-url-app/assets/images/app_icon.png" alt="Logo de LinkShield AI" width="104">
-  <h1>LinkShield AI</h1>
-  <p><strong>Plataforma inteligente, explicable y multiplataforma para analizar URLs y detectar phishing.</strong></p>
-  <p>
-    <img src="https://img.shields.io/badge/Flutter-Android%20%7C%20iOS%20%7C%20Web-02569B?logo=flutter&logoColor=white" alt="Flutter">
-    <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python">
-    <img src="https://img.shields.io/badge/API-Flask-000000?logo=flask&logoColor=white" alt="Flask">
-    <img src="https://img.shields.io/badge/Modelos-14-0EA5E9" alt="14 modelos">
-    <img src="https://img.shields.io/badge/F1%20h%C3%ADbrido-95.00%25-159957" alt="F1 híbrido 95.00%">
-  </p>
-  <p>Desarrollado por <strong>Alejandro Mayró Lena</strong></p>
-  <p><a href="INSTALACION.md">Instalación</a> · <a href="phishing-url-app/README.md">Aplicación</a> · <a href="phishing-url-api/README.md">API</a> · <a href="phishing-url-ai/README.md">Modelos</a></p>
-  <p><a href="https://github.com/users/AlejandroDart/projects/1"><strong>Planificación y seguimiento</strong></a> | <a href="https://github.com/users/AlejandroDart/projects/1/views/5"><strong>Cronograma Gantt</strong></a></p>
+  <h1><img src="docs/readme/linkshield.png" alt="LinkShield AI"></h1>
+  <p><strong>Analiza enlaces, mensajes y códigos QR con un modelo híbrido explicable.</strong></p>
+  <p><a href="#inicio-rápido">Inicio rápido</a> · <a href="phishing-url-app/README.md">Aplicación</a> · <a href="phishing-url-api/README.md">API</a> · <a href="phishing-url-ai/README.md">Modelos</a> · <a href="servidor/README.md">Servidor</a></p>
+  <p><a href="https://github.com/users/AlejandroDart/projects/1">GitHub Projects</a> · <a href="https://github.com/users/AlejandroDart/projects/1/views/5">Cronograma Gantt</a></p>
 </div>
-
----
 
 ## Descripción
 
@@ -41,7 +30,8 @@ La aplicación ofrece temas claro y oscuro, historial local con SQLite o Indexed
 ```mermaid
 flowchart LR
     U["Usuario"] --> A["Aplicación Flutter<br/>Android, iOS y web"]
-    A -->|"JSON + X-API-KEY"| B["API REST Flask"]
+    A -->|"HTTPS · JSON"| N["Nginx en Ubuntu"]
+    N -->|"X-API-KEY"| B["API REST Flask"]
     B --> R["Registro de 14 modelos"]
     R --> H["Ensamble híbrido"]
     H --> X["Explicabilidad"]
@@ -49,6 +39,8 @@ flowchart LR
     C --> K["RAG + Ollama"]
     A --> L["Historial local<br/>SQLite / IndexedDB"]
     B -->|"store_global = true"| P["PostgreSQL"]
+    classDef principal fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e;
+    class A,N,B,H principal;
 ```
 
 ## Estructura del repositorio
@@ -145,7 +137,7 @@ flutter test
 | Componente | Verificación de esta versión |
 |---|---|
 | API | **115 pruebas automatizadas** aprobadas. En la ejecución local se verificaron la predicción, el catálogo de modelos, las estadísticas de PostgreSQL y la respuesta de Anita. |
-| Aplicación | **30 pruebas Flutter** aprobadas, incluidas la extracción de enlaces, la lectura de un resultado QR simulado y los permisos de alertas. |
+| Aplicación | **31 pruebas Flutter** aprobadas, incluidas la extracción de enlaces, la lectura de un resultado QR simulado y los permisos de alertas. |
 | Android y web | Compilación del APK de depuración para ARM64 y del cliente web en JavaScript. |
 | iOS | Ejecución en el simulador y prueba del análisis de mensajes y de Anita. La validación de captura por cámara requiere un dispositivo físico. |
 

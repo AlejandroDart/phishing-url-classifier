@@ -1,15 +1,8 @@
 <div align="center">
-  <img src="assets/images/app_icon.png" alt="Logo de LinkShield AI" width="96">
-  <h1>LinkShield AI · Aplicación Flutter</h1>
-  <p><strong>Cliente multiplataforma para analizar URLs, interpretar resultados y administrar preferencias de detección.</strong></p>
-  <p>
-    <img src="https://img.shields.io/badge/Flutter-Android%20%7C%20iOS%20%7C%20Web-02569B?logo=flutter&logoColor=white" alt="Flutter">
-    <img src="https://img.shields.io/badge/Dart-%5E3.10.0-0175C2?logo=dart&logoColor=white" alt="Dart">
-    <img src="https://img.shields.io/badge/Estado-Funcional-159957" alt="Estado funcional">
-  </p>
+  <h1><img src="../docs/readme/aplicacion.png" alt="LinkShield AI · Aplicación Flutter"></h1>
+  <p><strong>Escáner de enlaces y asistente Anita para Android, iOS y web.</strong></p>
+  <p><a href="#escáner">Escáner</a> · <a href="#compatibilidad">Compatibilidad</a> · <a href="#configuración">Configuración</a> · <a href="#compilación">Compilación</a> · <a href="../README.md">Inicio del proyecto</a></p>
 </div>
-
----
 
 ## Descripción
 
@@ -167,7 +160,7 @@ flutter analyze
 flutter test
 ```
 
-La versión registra **30 pruebas Flutter** aprobadas. La suite verifica los enlaces extraídos de mensajes, la secuencia de lectura y análisis de QR con un lector simulado, las preferencias de alertas y el contenido de la información del modelo. El flujo de mensajes y Anita se probó en el simulador de iPhone. La cámara y las notificaciones del sistema se comprueban en teléfonos físicos.
+La versión registra **31 pruebas Flutter** aprobadas. La suite verifica los enlaces extraídos de mensajes, la secuencia de lectura y análisis de QR con un lector simulado, las preferencias de alertas y el contenido de la información del modelo. El flujo de mensajes y Anita se probó en el simulador de iPhone. La cámara y las notificaciones del sistema se comprueban en teléfonos físicos.
 
 ## Compilación
 
