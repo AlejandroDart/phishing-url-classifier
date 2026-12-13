@@ -12,21 +12,24 @@ class PreferencesService {
   static const _sensitivityProfileKey = 'sensitivityProfile';
   static const defaultModelId = 'hybrid_ensemble';
 
-  Future<String?> getLocalApiAddress() async {
+  String _apiAddressKey(String scope) =>
+      scope.isEmpty ? _localApiAddressKey : '$_localApiAddressKey.$scope';
+
+  Future<String?> getLocalApiAddress({String scope = ''}) async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_localApiAddressKey);
+    return prefs.getString(_apiAddressKey(scope));
   }
 
-  Future<void> setLocalApiAddress(String value) async {
+  Future<void> setLocalApiAddress(String value, {String scope = ''}) async {
     final prefs = await SharedPreferences.getInstance();
-    if (!await prefs.setString(_localApiAddressKey, value)) {
+    if (!await prefs.setString(_apiAddressKey(scope), value)) {
       throw StateError('No fue posible guardar la dirección de la API.');
     }
   }
 
-  Future<void> clearLocalApiAddress() async {
+  Future<void> clearLocalApiAddress({String scope = ''}) async {
     final prefs = await SharedPreferences.getInstance();
-    if (!await prefs.remove(_localApiAddressKey)) {
+    if (!await prefs.remove(_apiAddressKey(scope))) {
       throw StateError('No fue posible guardar el modo automático.');
     }
   }

@@ -1,0 +1,10 @@
+[Unit]
+Description=Comprobar cambios de red en LinkShield Ubuntu
+
+[Timer]
+OnBootSec=20s
+OnUnitInactiveSec=15s
+AccuracySec=2s
+
+[Install]
+WantedBy=timers.target

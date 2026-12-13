@@ -1,0 +1,10 @@
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name>LinkShield Ubuntu</name>
+  <service protocol="ipv4">
+    <type>_linkshield._tcp</type>
+    <port>8443</port>
+    <txt-record>transport=direct</txt-record>
+  </service>
+</service-group>

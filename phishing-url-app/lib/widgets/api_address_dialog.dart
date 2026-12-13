@@ -154,7 +154,7 @@ class _ApiAddressDialogState extends State<ApiAddressDialog> {
               Text(
                 _automatic
                     ? 'Busca LinkShield Ubuntu en la red actual.'
-                    : 'Ingresa la dirección HTTPS que muestra Iniciar demo LinkShield.',
+                    : 'Ingresa la IP que muestra Iniciar demo LinkShield o el nombre de Ubuntu.',
                 textAlign: TextAlign.justify,
                 style: TextStyle(
                   color: subtleText,

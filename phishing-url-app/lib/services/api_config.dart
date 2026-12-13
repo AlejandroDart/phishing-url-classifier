@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'api_discovery.dart';
 import 'api_http.dart';
+import 'api_server_identity.dart';
 import 'network_diagnostic_service.dart';
 import 'preferences_service.dart';
 
@@ -14,9 +15,8 @@ class ApiConfig {
     defaultValue: kReleaseMode ? '' : 'http://127.0.0.1:5000',
   );
   static const apiKey = String.fromEnvironment('API_KEY');
-  static const _hasLabCertificate =
-      bool.hasEnvironment('LINKSHIELD_CA_BASE64') &&
-      String.fromEnvironment('LINKSHIELD_CA_BASE64') != '';
+  static const _hasLabCertificate = apiLabCertificate != '';
+  static const _preferenceScope = useDirectServer ? apiServerName : '';
   static const canConfigureLocalAddress = !kIsWeb;
   static const requiresHttps = kReleaseMode || _hasLabCertificate;
 
@@ -35,7 +35,9 @@ class ApiConfig {
 
   static Future<void> loadLocalAddress() async {
     if (!canConfigureLocalAddress) return;
-    final saved = await _preferences.getLocalApiAddress();
+    final saved = await _preferences.getLocalApiAddress(
+      scope: _preferenceScope,
+    );
     try {
       _manualAddress = saved == null ? null : parseLocalAddress(saved);
     } on FormatException {
@@ -47,20 +49,24 @@ class ApiConfig {
   }
 
   static Future<http.Response> get(Uri url, {Map<String, String>? headers}) =>
-      _send((client) => client.get(url, headers: headers));
+      _send(url, (client, target) => client.get(target, headers: headers));
 
   static Future<http.Response> post(
     Uri url, {
     Map<String, String>? headers,
     Object? body,
-  }) => _send((client) => client.post(url, headers: headers, body: body));
+  }) => _send(
+    url,
+    (client, target) => client.post(target, headers: headers, body: body),
+  );
 
   static Future<http.Response> _send(
-    Future<http.Response> Function(http.Client) run,
+    Uri endpoint,
+    Future<http.Response> Function(http.Client, Uri) run,
   ) async {
-    final client = _ApiClient(createApiClient());
+    final client = _ApiClient(createApiClient(endpoint: endpoint), endpoint);
     try {
-      return await run(client);
+      return await run(client, apiRequestUri(endpoint));
     } finally {
       client.close();
     }
@@ -86,7 +92,7 @@ class ApiConfig {
   }
 
   static Future<NetworkDiagnosticResult?> enableAutomatic() async {
-    await _preferences.clearLocalApiAddress();
+    await _preferences.clearLocalApiAddress(scope: _preferenceScope);
     _manualAddress = null;
     return reconnect();
   }
@@ -122,7 +128,7 @@ class ApiConfig {
     Uri? selected;
     try {
       final previous = _automaticAddress;
-      if (await verify(loopback)) {
+      if (!useDirectServer && await verify(loopback)) {
         selected = loopback;
       } else if (previous != null &&
           previous != loopback &&
@@ -131,6 +137,7 @@ class ApiConfig {
       } else {
         selected = await discoverLinkShield(
           acceptsHost: (host) => _isPrivateIPv4(host, includeLoopback: false),
+          requireDirect: useDirectServer,
           verify: verify,
         );
       }
@@ -183,16 +190,16 @@ class ApiConfig {
         (uri.path.isNotEmpty && uri.path != '/') ||
         uri.hasQuery ||
         uri.hasFragment ||
-        !(uri.host == 'localhost' ||
-            uri.host == '::1' ||
-            localName ||
-            _isPrivateIPv4(uri.host))) {
+        !((!useDirectServer &&
+                (uri.host == 'localhost' || uri.host == '::1')) ||
+            (localName && (!useDirectServer || uri.host == apiServerName)) ||
+            _isPrivateIPv4(uri.host, includeLoopback: !useDirectServer))) {
       throw const FormatException(
         'Ingresa una IP de la red local o un nombre .local. Ejemplo: https://192.168.1.20:8443.',
       );
     }
     final includesPort = RegExp(r':\d+/?$').hasMatch(input);
-    final port = hasScheme || includesPort
+    final port = includesPort || (hasScheme && !useDirectServer)
         ? uri.port
         : (requiresHttps ? 8443 : 5058);
     if (port < 1 || port > 65535) {
@@ -222,15 +229,19 @@ class ApiConfig {
       throw StateError('La aplicación web usa el servidor que la aloja.');
     }
     final normalized = parseLocalAddress(address.toString());
-    await _preferences.setLocalApiAddress(normalized.toString());
+    await _preferences.setLocalApiAddress(
+      normalized.toString(),
+      scope: _preferenceScope,
+    );
     _revision++;
     _manualAddress = normalized;
   }
 }
 
 class _ApiClient extends http.BaseClient {
-  _ApiClient(this._client);
+  _ApiClient(this._client, this._endpoint);
   final http.Client _client;
+  final Uri _endpoint;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
@@ -241,7 +252,7 @@ class _ApiClient extends http.BaseClient {
       final automaticAddress = ApiConfig._automaticAddress;
       if (automaticAddress != null &&
           ApiConfig.isAutomatic &&
-          request.url.origin == automaticAddress.origin) {
+          _endpoint.origin == automaticAddress.origin) {
         ApiConfig._automaticAddress = null;
         unawaited(ApiConfig.reconnect());
       }

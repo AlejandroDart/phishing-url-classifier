@@ -1,0 +1,10 @@
+[Unit]
+Description=Comprobar la red en puente de LinkShield
+After=systemd-networkd.service
+ConditionPathExists=/sys/class/net/linklan
+
+[Service]
+Type=oneshot
+RuntimeDirectory=linkshield-red
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/local/sbin/linkshield-renovar-red

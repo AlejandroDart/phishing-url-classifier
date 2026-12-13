@@ -1,0 +1,49 @@
+#!/bin/sh
+set -eu
+
+interface=linklan
+state=/run/linkshield-red
+[ "$(cat "/sys/class/net/$interface/carrier" 2>/dev/null || true)" = 1 ] || exit 0
+
+restart_dhcp() {
+    echo "Renovando DHCP en $interface tras detectar un cambio de red."
+    printf '0\n' > "$state/failures"
+    printf '\n' > "$state/gateway"
+    networkctl down "$interface"
+    networkctl up "$interface"
+}
+
+address=$(ip -4 -o address show dev "$interface" scope global)
+gateway=$(ip -4 route show default dev "$interface" | awk 'NR == 1 && $2 == "via" {print $3}')
+previous=$(cat "$state/gateway" 2>/dev/null || true)
+
+if [ -n "$address" ] && [ -z "$gateway" ]; then
+    # A local-only network can assign an address without a default route.
+    printf '0\n' > "$state/failures"
+    printf '\n' > "$state/gateway"
+    exit 0
+fi
+
+mac=''
+if [ -n "$gateway" ]; then
+    mac=$(LC_ALL=C arping -I "$interface" -c 1 -w 2 "$gateway" 2>/dev/null |
+        awk -F '[][]' '/reply from/ && NF >= 3 {print tolower($2); exit}')
+fi
+
+if [ -n "$mac" ]; then
+    current="$gateway $mac"
+    if [ -n "$previous" ] && [ "$previous" != "$current" ]; then
+        restart_dhcp
+    else
+        printf '%s\n' "$current" > "$state/gateway"
+        printf '0\n' > "$state/failures"
+    fi
+else
+    failures=$(cat "$state/failures" 2>/dev/null || printf '0')
+    failures=$((failures + 1))
+    if [ "$failures" -ge 2 ]; then
+        restart_dhcp
+    else
+        printf '%s\n' "$failures" > "$state/failures"
+    fi
+fi

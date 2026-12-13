@@ -28,17 +28,23 @@ Proxy inverso en Ubuntu ──► Gunicorn / Flask (127.0.0.1:5058)
                                  └── Artefactos de clasificación
 ```
 
-El disco de Ubuntu se crea como archivo de UTM. El Mac mantiene su sistema y sus particiones. En la red de laboratorio se habilita únicamente el acceso al proxy desde los clientes autorizados. Se debe comprobar que un teléfono en esa red pueda resolver y alcanzar el nombre del servidor antes de configurar **Configuración → Configurar IP de la API** en la app. El certificado debe ser válido para ese nombre y reconocido por los clientes. Flutter Web requiere un origen autorizado en `CORS_ALLOWED_ORIGINS`, con esquema, nombre y puerto exactos. Mantener Ollama y PostgreSQL accesibles solo desde la VM.
+La VM usa una interfaz de UTM en modo **Bridged** conectada a la interfaz Wi-Fi del Mac. Netplan asigna el nombre `linklan` al adaptador usando su dirección MAC y obtiene una IPv4 mediante DHCP. Nginx escucha en el puerto 8443 de Ubuntu para clientes de la red privada. Gunicorn, PostgreSQL y Ollama se mantienen en las interfaces de bucle local del invitado.
 
 ## Acceso y comprobaciones
 
-- **Configuración → Conexión con el servidor** ofrece **Automático** y **Manual**. El control **Iniciar demo LinkShield** anuncia `LinkShield Ubuntu` mediante Bonjour (`_linkshield._tcp`) una vez habilitado el acceso HTTPS. La app valida el certificado y el catálogo de modelos antes de guardar una dirección manual o activar un servidor detectado.
-- Para conectarse manualmente desde un teléfono en la misma Wi-Fi, se usa la dirección vigente que muestra el control. La dirección tiene el formato `https://IP_DEL_MAC:8443`. Los emuladores pueden usar el reenvío HTTPS interno al Mac, incluso al cambiar de Wi-Fi.
-- La compilación móvil de laboratorio recibe la CA pública en `LINKSHIELD_CA_BASE64`, codificada en Base64, y la credencial de laboratorio en `API_KEY` mediante un archivo privado pasado a `--dart-define-from-file`. La app limita la confianza de estas conexiones a esa CA. El archivo de compilación y la clave privada de la CA permanecen fuera de Git. Para usar el cliente web desde otro dispositivo, el navegador debe confiar en la CA de laboratorio.
-- El cliente web está en `https://IP_DEL_MAC:8443/app/`. Nginx solicita las credenciales de laboratorio y reenvía sus solicitudes a la API con un encabezado de servicio. La compilación web usa la misma procedencia y no incorpora la clave de la API.
-- Un reenvío SSH autenticado por clave publica el puerto HTTPS en la interfaz Wi-Fi del Mac. El TLS se termina en Nginx, dentro de la VM. PostgreSQL, Ollama y Gunicorn escuchan en la interfaz de bucle local de Ubuntu.
-- Se comprobó desde el Mac el certificado, el acceso al cliente web, el catálogo de 14 modelos y una predicción con explicación. Se verificó la copia de las 15 mediciones de demostración y una consulta a Anita con Ollama operativo. La API raíz también respondió en Safari del simulador iOS.
-- Los íconos **Iniciar demo LinkShield** y **Detener demo LinkShield** del Mac controlan la VM **LinkShield Ubuntu** y sus emuladores. En el entorno de laboratorio, los servicios `postgresql`, `ollama`, `nginx` y `linkshield-api` se inician con Ubuntu.
+- **Configuración → Conexión con el servidor** ofrece **Automático** y **Manual**. Avahi anuncia **LinkShield Ubuntu** mediante `_linkshield._tcp` desde la interfaz `linklan`. La aplicación valida el certificado y consulta el catálogo antes de aceptar la dirección detectada o ingresada.
+- Para conectarse manualmente desde Android o iOS, ingresa la IPv4 vigente de Ubuntu que muestra **Iniciar demo LinkShield**. La app abre HTTPS contra esa IP y valida el nombre `linkshield-ubuntu.local` en el certificado, aunque la IP cambie.
+- El cliente web se abre en `https://linkshield-ubuntu.local:8443/app/`. El navegador debe confiar en la CA local y la red debe permitir resolver el nombre publicado. Nginx solicita las credenciales de laboratorio y deriva las llamadas web a la API en la misma procedencia.
+- La compilación móvil de laboratorio recibe `LINKSHIELD_SERVER_NAME=linkshield-ubuntu.local`, la CA pública en Base64 en `LINKSHIELD_CA_BASE64` y la credencial de laboratorio en `API_KEY`, mediante un archivo externo pasado a `--dart-define-from-file`. La clave privada de la CA y el archivo con los valores de compilación se almacenan fuera de Git.
+- **Iniciar demo LinkShield** y **Detener demo LinkShield** controlan UTM y los emuladores a solicitud del usuario. Las aplicaciones acceden al puerto HTTPS publicado directamente por Ubuntu.
+
+### Descubrimiento y DHCP
+
+Instalar `avahi-daemon` e `iputils-arping` en Ubuntu. Configurar Avahi con `host-name=linkshield-ubuntu`, `allow-interfaces=linklan` y `use-ipv6=no`. Instalar [el anuncio DNS-SD](ubuntu/linkshield.service) en `/etc/avahi/services/linkshield.service`. El certificado HTTPS de Nginx debe incluir `linkshield-ubuntu.local` como nombre alternativo.
+
+Instalar [el script de renovación](ubuntu/linkshield-renovar-red) en `/usr/local/sbin/linkshield-renovar-red` y las unidades [de servicio](ubuntu/linkshield-renovar-red.service) y [de temporizador](ubuntu/linkshield-renovar-red.timer) en `/etc/systemd/system/`. Habilitar Avahi y el temporizador con systemd. El temporizador comprueba el enlace de la interfaz y la disponibilidad de la puerta de enlace para solicitar de nuevo una IPv4 si detecta un cambio de red con el adaptador virtual activo.
+
+Los clientes deben compartir la red local con Ubuntu. La detección automática depende del tráfico multicast de DNS-SD y la conexión manual requiere acceso TCP al puerto 8443. Las redes que aíslan a sus clientes impiden ambos accesos.
 
 ## Secuencia de instalación
 
@@ -67,4 +73,4 @@ Los endpoints de catálogo, predicción y chat requieren `X-API-KEY`. Para una p
 - [Instalación del entorno de desarrollo](../INSTALACION.md)
 - [API, configuración y endpoints](../phishing-url-api/README.md)
 - [Modelos y métricas del clasificador](../phishing-url-ai/README.md)
-- [Configuración de red en UTM](https://docs.getutm.app/settings-qemu/network/network/)
+- [Configuración de red en UTM](https://docs.getutm.app/settings-apple/devices/network/)

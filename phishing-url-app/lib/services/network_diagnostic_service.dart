@@ -50,10 +50,12 @@ class NetworkDiagnosticService {
     final endpoint = verifyCatalog ? '/models' : '/stats/count';
     final baseUri = Uri.parse(baseAddress);
     final stopwatch = Stopwatch()..start();
-    final client = createApiClient();
+    final client = createApiClient(endpoint: baseUri);
 
     try {
-      final uri = baseUri.replace(path: '${baseUri.path}$endpoint');
+      final uri = apiRequestUri(
+        baseUri,
+      ).replace(path: '${baseUri.path}$endpoint');
       final request = http.Request('GET', uri)
         ..followRedirects = false
         ..headers['X-API-KEY'] = apiKey;

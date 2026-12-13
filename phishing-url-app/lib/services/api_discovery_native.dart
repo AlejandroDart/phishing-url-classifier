@@ -7,6 +7,7 @@ const linkShieldServiceType = '_linkshield._tcp';
 
 Future<Uri?> discoverLinkShield({
   required bool Function(String address) acceptsHost,
+  bool requireDirect = false,
   required Future<bool> Function(Uri address) verify,
 }) async {
   final discovery = await nsd.startDiscovery(
@@ -27,7 +28,13 @@ Future<Uri?> discoverLinkShield({
     for (final service in discovery.services) {
       final port = service.port;
       if (port == null || port < 1 || port > 65535) continue;
-      final advertisedAddress = service.txt?['address'];
+      final transport = service.txt?['transport'];
+      if (requireDirect &&
+          (transport == null ||
+              ascii.decode(transport, allowInvalid: true) != 'direct')) {
+        continue;
+      }
+      final advertisedAddress = requireDirect ? null : service.txt?['address'];
       final hosts = <String>[
         if (advertisedAddress != null)
           ascii.decode(advertisedAddress, allowInvalid: true),
