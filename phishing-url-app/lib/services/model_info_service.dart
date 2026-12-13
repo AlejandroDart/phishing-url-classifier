@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
-
 import '../models/model_info.dart';
 import 'api_service.dart';
 
@@ -9,22 +7,21 @@ class ModelInfoService {
   const ModelInfoService();
 
   Future<ModelInfo> fetchModelInfo({String? modelId}) async {
-    final uri = Uri.parse('${ApiConfig.baseUrl}/model/info').replace(
-      queryParameters: modelId == null ? null : {'model_id': modelId},
-    );
-    final response = await http.get(
+    final uri = Uri.parse(
+      '${await ApiConfig.resolveBaseUrl()}/model/info',
+    ).replace(queryParameters: modelId == null ? null : {'model_id': modelId});
+    final response = await ApiConfig.get(
       uri,
-      headers: {
-        'Accept': 'application/json',
-        'X-API-KEY': ApiConfig.apiKey,
-      },
+      headers: {'Accept': 'application/json', 'X-API-KEY': ApiConfig.apiKey},
     ).timeout(const Duration(seconds: 20));
 
     final decodedBody = utf8.decode(response.bodyBytes);
-    final dynamic decoded =
-        decodedBody.isEmpty ? null : jsonDecode(decodedBody);
-    final data =
-        decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+    final dynamic decoded = decodedBody.isEmpty
+        ? null
+        : jsonDecode(decodedBody);
+    final data = decoded is Map<String, dynamic>
+        ? decoded
+        : <String, dynamic>{};
 
     if (response.statusCode != 200) {
       throw Exception(

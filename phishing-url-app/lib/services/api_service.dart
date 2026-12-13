@@ -1,108 +1,11 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
+import 'api_config.dart';
 import 'preferences_service.dart';
 
-/// ===============================
-/// CONFIG API
-/// ===============================
-class ApiConfig {
-  static const String _configuredBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://127.0.0.1:5000',
-  );
-  static const String apiKey = String.fromEnvironment('API_KEY');
+export 'api_config.dart';
 
-  static const canConfigureLocalAddress = !kIsWeb && !kReleaseMode;
-  static String? _localBaseUrl;
-
-  static String get baseUrl {
-    final address = _localBaseUrl ?? _configuredBaseUrl;
-    if (kReleaseMode &&
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS)) {
-      final uri = Uri.tryParse(address);
-      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
-        throw StateError(
-          'Configura API_BASE_URL con HTTPS para la compilación móvil de distribución.',
-        );
-      }
-    }
-    return address;
-  }
-
-  static Future<void> loadLocalAddress() async {
-    if (!canConfigureLocalAddress) return;
-
-    final saved = await PreferencesService().getLocalApiAddress();
-    try {
-      _localBaseUrl = saved == null
-          ? null
-          : parseLocalAddress(saved).toString();
-    } on FormatException {
-      _localBaseUrl = null;
-    }
-  }
-
-  static Uri parseLocalAddress(String value) {
-    final input = value.trim();
-    final hasScheme = input.contains('://');
-    final uri = Uri.tryParse(hasScheme ? input : 'http://$input');
-    if (uri == null ||
-        (uri.scheme != 'http' && uri.scheme != 'https') ||
-        uri.userInfo.isNotEmpty ||
-        input.contains('@') ||
-        RegExp(r'\s').hasMatch(input) ||
-        (uri.path.isNotEmpty && uri.path != '/') ||
-        uri.hasQuery ||
-        uri.hasFragment ||
-        !_isLocalHost(uri.host)) {
-      throw const FormatException(
-        'Ingresa una IP de la red local, por ejemplo 192.168.1.20:5058.',
-      );
-    }
-
-    final includesPort = RegExp(r':\d+/?$').hasMatch(input);
-    final port = hasScheme || includesPort ? uri.port : 5058;
-    if (port < 1 || port > 65535) {
-      throw const FormatException('El puerto debe estar entre 1 y 65535.');
-    }
-    return Uri(scheme: uri.scheme, host: uri.host, port: port);
-  }
-
-  static bool _isLocalHost(String host) {
-    if (host == 'localhost' || host == '::1') return true;
-    if (!RegExp(r'^([0-9]{1,3}\.){3}[0-9]{1,3}$').hasMatch(host)) {
-      return false;
-    }
-    final octets = host.split('.');
-    if (octets.any((part) => part.length > 1 && part.startsWith('0'))) {
-      return false;
-    }
-    final parts = octets.map(int.parse).toList();
-    if (parts.any((part) => part > 255)) return false;
-    return parts[0] == 10 ||
-        parts[0] == 127 ||
-        (parts[0] == 172 && parts[1] >= 16 && parts[1] <= 31) ||
-        (parts[0] == 192 && parts[1] == 168);
-  }
-
-  static Future<void> saveLocalAddress(Uri address) async {
-    if (!canConfigureLocalAddress) {
-      throw StateError('Esta compilación usa la dirección de distribución.');
-    }
-    final normalized = parseLocalAddress(address.toString()).toString();
-    await PreferencesService().setLocalApiAddress(normalized);
-    _localBaseUrl = normalized;
-  }
-}
-
-/// ===============================
-/// HELPERS
-/// ===============================
 double parseToDouble(dynamic value) {
   if (value is num) return value.toDouble();
   if (value is String) return double.tryParse(value) ?? 0.0;
@@ -161,8 +64,8 @@ Future<Map<String, dynamic>> predictPhishing(
   };
 
   try {
-    final response = await http.post(
-      Uri.parse('${ApiConfig.baseUrl}/predict'),
+    final response = await ApiConfig.post(
+      Uri.parse('${await ApiConfig.resolveBaseUrl()}/predict'),
       headers: {
         'Content-Type': 'application/json',
         'X-API-KEY': ApiConfig.apiKey,
@@ -182,14 +85,15 @@ Future<Map<String, dynamic>> predictPhishing(
         if (jsonResponse['scan_reference'] is String)
           'scan_reference': jsonResponse['scan_reference'],
         'model_id': (jsonResponse['model_id'] ?? selectedModelId).toString(),
-        'model_name':
-            (jsonResponse['model_name'] ?? selectedModelId).toString(),
+        'model_name': (jsonResponse['model_name'] ?? selectedModelId)
+            .toString(),
         'sensitivity_profile':
             (jsonResponse['sensitivity_profile'] ?? sensitivityProfile.apiValue)
                 .toString(),
         'base_threshold': parseToDouble(jsonResponse['base_threshold']),
-        'effective_threshold':
-            parseToDouble(jsonResponse['effective_threshold']),
+        'effective_threshold': parseToDouble(
+          jsonResponse['effective_threshold'],
+        ),
       };
     } else {
       final dynamic rawBody = response.body;
@@ -208,19 +112,17 @@ Future<Map<String, dynamic>?> explainStoredFeatures(
   String? modelId,
 ) async {
   try {
-    final response = await http
-        .post(
-          Uri.parse('${ApiConfig.baseUrl}/explain-features'),
-          headers: {
-            'Content-Type': 'application/json',
-            'X-API-KEY': ApiConfig.apiKey,
-          },
-          body: jsonEncode({
-            'features': features,
-            if (modelId != null) 'model_id': modelId,
-          }),
-        )
-        .timeout(const Duration(seconds: 30));
+    final response = await ApiConfig.post(
+      Uri.parse('${await ApiConfig.resolveBaseUrl()}/explain-features'),
+      headers: {
+        'Content-Type': 'application/json',
+        'X-API-KEY': ApiConfig.apiKey,
+      },
+      body: jsonEncode({
+        'features': features,
+        if (modelId != null) 'model_id': modelId,
+      }),
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode != 200) return null;
     final decoded = jsonDecode(utf8.decode(response.bodyBytes));
@@ -278,28 +180,26 @@ Future<ChatbotReply> askChatbot(
   String? conversationId,
   String? scanReference,
 }) async {
-  final globalStorageEnabled =
-      await PreferencesService().getGlobalStorageEnabled();
+  final globalStorageEnabled = await PreferencesService()
+      .getGlobalStorageEnabled();
   final selectedModelId = await PreferencesService().getSelectedModelId();
   final sensitivityProfile = await PreferencesService().getSensitivityProfile();
-  final response = await http
-      .post(
-        Uri.parse('${ApiConfig.baseUrl}/chat'),
-        headers: {
-          'Content-Type': 'application/json',
-          'X-API-KEY': ApiConfig.apiKey,
-        },
-        body: jsonEncode({
-          'question': question,
-          'history': history,
-          if (conversationId != null) 'conversation_id': conversationId,
-          if (scanReference != null) 'scan_reference': scanReference,
-          'store_global': globalStorageEnabled,
-          'model_id': selectedModelId,
-          'sensitivity_profile': sensitivityProfile.apiValue,
-        }),
-      )
-      .timeout(const Duration(seconds: 130));
+  final response = await ApiConfig.post(
+    Uri.parse('${await ApiConfig.resolveBaseUrl()}/chat'),
+    headers: {
+      'Content-Type': 'application/json',
+      'X-API-KEY': ApiConfig.apiKey,
+    },
+    body: jsonEncode({
+      'question': question,
+      'history': history,
+      if (conversationId != null) 'conversation_id': conversationId,
+      if (scanReference != null) 'scan_reference': scanReference,
+      'store_global': globalStorageEnabled,
+      'model_id': selectedModelId,
+      'sensitivity_profile': sensitivityProfile.apiValue,
+    }),
+  ).timeout(const Duration(seconds: 130));
 
   final decodedBody = utf8.decode(response.bodyBytes);
   final dynamic decoded = decodedBody.isEmpty ? null : jsonDecode(decodedBody);
@@ -307,7 +207,8 @@ Future<ChatbotReply> askChatbot(
 
   if (response.statusCode == 409 && scanReference != null) {
     throw ChatScanExpiredException(
-      (data['error'] ?? 'Vuelve a analizar el enlace para recuperar el resultado.')
+      (data['error'] ??
+              'Vuelve a analizar el enlace para recuperar el resultado.')
           .toString(),
     );
   }
@@ -404,10 +305,11 @@ class RecentPrediction {
       modelId: (json['model_id'] ?? 'random_forest').toString(),
       modelName: (model['name'] ?? json['model_id'] ?? 'Random Forest Top 25')
           .toString(),
-      sensitivityProfile: (json['sensitivity_profile'] ??
-              model['sensitivity_profile'] ??
-              'balanced')
-          .toString(),
+      sensitivityProfile:
+          (json['sensitivity_profile'] ??
+                  model['sensitivity_profile'] ??
+                  'balanced')
+              .toString(),
       baseThreshold: parseToDouble(
         json['base_threshold'] ?? model['base_threshold'] ?? 0.5,
       ),
@@ -425,10 +327,7 @@ class DailyActivity {
   final DateTime? date;
   final int total;
 
-  DailyActivity({
-    required this.date,
-    required this.total,
-  });
+  DailyActivity({required this.date, required this.total});
 
   factory DailyActivity.fromJson(Map<String, dynamic> json) {
     return DailyActivity(
@@ -459,8 +358,8 @@ class StatsService {
   }
 
   Future<int> _getTotalAnalysis() async {
-    final response = await http.get(
-      Uri.parse('${ApiConfig.baseUrl}/stats/count'),
+    final response = await ApiConfig.get(
+      Uri.parse('${await ApiConfig.resolveBaseUrl()}/stats/count'),
       headers: {
         'Content-Type': 'application/json',
         'X-API-KEY': ApiConfig.apiKey,
@@ -476,8 +375,8 @@ class StatsService {
   }
 
   Future<double> _getPhishingRatio() async {
-    final response = await http.get(
-      Uri.parse('${ApiConfig.baseUrl}/stats/phishing-ratio'),
+    final response = await ApiConfig.get(
+      Uri.parse('${await ApiConfig.resolveBaseUrl()}/stats/phishing-ratio'),
       headers: {
         'Content-Type': 'application/json',
         'X-API-KEY': ApiConfig.apiKey,
@@ -493,8 +392,8 @@ class StatsService {
   }
 
   Future<List<RecentPrediction>> _getRecentPredictions() async {
-    final response = await http.get(
-      Uri.parse('${ApiConfig.baseUrl}/stats/recent'),
+    final response = await ApiConfig.get(
+      Uri.parse('${await ApiConfig.resolveBaseUrl()}/stats/recent'),
       headers: {
         'Content-Type': 'application/json',
         'X-API-KEY': ApiConfig.apiKey,
@@ -513,8 +412,8 @@ class StatsService {
   }
 
   Future<List<DailyActivity>> _getDailyActivity() async {
-    final response = await http.get(
-      Uri.parse('${ApiConfig.baseUrl}/stats/daily'),
+    final response = await ApiConfig.get(
+      Uri.parse('${await ApiConfig.resolveBaseUrl()}/stats/daily'),
       headers: {
         'Content-Type': 'application/json',
         'X-API-KEY': ApiConfig.apiKey,
@@ -554,12 +453,7 @@ class StatsService {
       final key =
           '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
 
-      completed.add(
-        DailyActivity(
-          date: day,
-          total: totalsByDay[key] ?? 0,
-        ),
-      );
+      completed.add(DailyActivity(date: day, total: totalsByDay[key] ?? 0));
     }
 
     return completed;

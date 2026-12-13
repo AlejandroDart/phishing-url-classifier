@@ -60,6 +60,16 @@ void main() {
     },
   );
 
+  test('switches an existing manual connection back to automatic', () async {
+    final manual = Uri.parse('https://192.168.1.20:8443');
+    await ApiConfig.saveLocalAddress(manual);
+    expect(ApiConfig.isAutomatic, isFalse);
+    expect(ApiConfig.baseUrl, manual.toString());
+    await ApiConfig.enableAutomatic();
+    expect(ApiConfig.isAutomatic, isTrue);
+    expect(await PreferencesService().getLocalApiAddress(), isNull);
+  });
+
   testWidgets('shows an error on an invalid address without saving it', (
     tester,
   ) async {
@@ -69,6 +79,8 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: Scaffold(body: ApiAddressDialog())),
     );
+    await tester.tap(find.text('Manual'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField), 'https://example.com');
     await tester.tap(find.text('Probar y guardar'));
     await tester.pumpAndSettle();

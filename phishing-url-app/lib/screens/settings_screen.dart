@@ -61,8 +61,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final PreferencesService _preferencesService = PreferencesService();
   final _riskNotificationService = RiskNotificationService();
   late final AppLifecycleListener _lifecycleListener;
-  final NetworkDiagnosticService _networkDiagnosticService =
-      const NetworkDiagnosticService();
   final ModelCatalogService _modelCatalogService = ModelCatalogService();
 
   int _networkTestVersion = 0;
@@ -355,7 +353,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     _refreshNetworkConsole(forceRestart: true);
 
-    final result = await _networkDiagnosticService.testConnection();
+    final result = await ApiConfig.diagnose();
     if (!mounted || version != _networkTestVersion) return;
     _showConnectionResult(result);
   }
@@ -370,7 +368,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     _networkTestVersion++;
     _showConnectionResult(result);
-    await _loadModels();
+    if (result.isOnline) await _loadModels();
   }
 
   void _showConnectionResult(NetworkDiagnosticResult result) {
@@ -1472,8 +1470,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           _buildNavigationCard(
                             isDark: isDark,
                             icon: Icons.dns_rounded,
-                            title: 'Configurar IP de la API',
-                            subtitle: ApiConfig.baseUrl,
+                            title: 'Conexión con el servidor',
+                            subtitle: ApiConfig.isAutomatic
+                                ? 'Detección automática en la red'
+                                : ApiConfig.baseUrl,
                             onTap: _editApiAddress,
                           ),
                           const SizedBox(height: AppDesign.gapBetweenCards),

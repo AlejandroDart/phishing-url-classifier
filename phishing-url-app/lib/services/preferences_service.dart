@@ -24,6 +24,13 @@ class PreferencesService {
     }
   }
 
+  Future<void> clearLocalApiAddress() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.remove(_localApiAddressKey)) {
+      throw StateError('No fue posible guardar el modo automático.');
+    }
+  }
+
   Future<bool> getIsDarkMode() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getBool(_themeKey) ?? true;

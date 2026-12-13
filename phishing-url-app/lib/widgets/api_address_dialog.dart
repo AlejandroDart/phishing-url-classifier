@@ -13,9 +13,11 @@ class ApiAddressDialog extends StatefulWidget {
 
 class _ApiAddressDialogState extends State<ApiAddressDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _address = TextEditingController(text: ApiConfig.baseUrl);
+  final _address = TextEditingController(text: ApiConfig.manualAddress ?? '');
+  bool _automatic = ApiConfig.isAutomatic;
   bool _saving = false;
   String? _error;
+  NetworkDiagnosticResult? _result;
 
   @override
   void dispose() {
@@ -32,39 +34,47 @@ class _ApiAddressDialogState extends State<ApiAddressDialog> {
     }
   }
 
-  Future<void> _save() async {
-    if (_saving || !_formKey.currentState!.validate()) return;
+  Future<void> _connect() async {
+    if (_saving || (!_automatic && !_formKey.currentState!.validate())) return;
 
-    final address = ApiConfig.parseLocalAddress(_address.text);
     setState(() {
       _saving = true;
       _error = null;
+      _result = null;
     });
 
-    final result = await const NetworkDiagnosticService().testConnection(
-      candidate: address,
-    );
-    if (!mounted) return;
-    if (!result.isOnline) {
+    try {
+      final mode = _automatic;
+      final address = mode ? null : ApiConfig.parseLocalAddress(_address.text);
+      final result = address == null
+          ? await ApiConfig.enableAutomatic()
+          : await ApiConfig.testAddress(address);
+      if (!mounted) return;
+
+      if (result == null || !result.isOnline) {
+        setState(() {
+          _saving = false;
+          _error =
+              result?.message ??
+              'No se encontró LinkShield. Comprueba que Ubuntu esté activo, que ambos equipos estén en la misma Wi-Fi y que la app tenga permiso para usar la red local. También puedes ingresar la dirección manualmente.';
+          if (mode) _result = NetworkDiagnosticResult.disconnected(_error!);
+        });
+        return;
+      }
+
+      if (address != null) await ApiConfig.saveLocalAddress(address);
+      if (!mounted) return;
       setState(() {
         _saving = false;
-        _error =
-            '${result.message}. Revisa la dirección y que el servidor esté activo.';
+        _result = result;
       });
-      return;
-    }
-
-    try {
-      await ApiConfig.saveLocalAddress(address);
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = 'No se pudo guardar la dirección. Vuelve a intentarlo.';
+        _error = 'No se pudo guardar la conexión. Vuelve a intentarlo.';
       });
-      return;
     }
-    if (mounted) Navigator.of(context).pop(result);
   }
 
   @override
@@ -109,7 +119,7 @@ class _ApiAddressDialogState extends State<ApiAddressDialog> {
             const SizedBox(width: AppDesign.gapCompact),
             const Expanded(
               child: Text(
-                'Configurar IP de la API',
+                'Conexión con el servidor',
                 style: TextStyle(
                   fontSize: AppDesign.fontHeading,
                   fontWeight: FontWeight.w800,
@@ -124,8 +134,27 @@ class _ApiAddressDialogState extends State<ApiAddressDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              SegmentedButton<bool>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: true, label: Text('Automático')),
+                  ButtonSegment(value: false, label: Text('Manual')),
+                ],
+                selected: {_automatic},
+                onSelectionChanged: _saving
+                    ? null
+                    : (selection) {
+                        setState(() {
+                          _automatic = selection.single;
+                          _error = null;
+                        });
+                      },
+              ),
+              const SizedBox(height: AppDesign.gapStandard),
               Text(
-                'Ingresa la dirección que aparece al iniciar LinkShield en tu Mac.',
+                _automatic
+                    ? 'Busca LinkShield Ubuntu en la red actual.'
+                    : 'Ingresa la dirección HTTPS que muestra Iniciar demo LinkShield.',
                 textAlign: TextAlign.justify,
                 style: TextStyle(
                   color: subtleText,
@@ -133,33 +162,47 @@ class _ApiAddressDialogState extends State<ApiAddressDialog> {
                   height: AppDesign.bodyLineHeight,
                 ),
               ),
-              const SizedBox(height: AppDesign.gapStandard),
-              TextFormField(
-                controller: _address,
-                enabled: !_saving,
-                keyboardType: TextInputType.url,
-                textInputAction: TextInputAction.done,
-                autocorrect: false,
-                enableSuggestions: false,
-                validator: _validateAddress,
-                onChanged: (_) {
-                  if (_error != null) setState(() => _error = null);
-                },
-                onFieldSubmitted: (_) => _save(),
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: accent.withValues(alpha: 0.06),
-                  prefixIcon: Icon(Icons.lan_outlined, color: accent),
-                  labelText: 'Dirección de la API',
-                  hintText: '192.168.1.20:5058',
-                  labelStyle: TextStyle(color: subtleText),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: AppDesign.gapCompact,
-                    vertical: AppDesign.gapStandard,
+              if (!_automatic) ...[
+                const SizedBox(height: AppDesign.gapStandard),
+                TextFormField(
+                  controller: _address,
+                  enabled: !_saving,
+                  keyboardType: TextInputType.url,
+                  textInputAction: TextInputAction.done,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  validator: _validateAddress,
+                  onChanged: (_) {
+                    setState(() {
+                      _error = null;
+                      _result = null;
+                    });
+                  },
+                  onFieldSubmitted: (_) => _connect(),
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: accent.withValues(alpha: 0.06),
+                    prefixIcon: Icon(Icons.lan_outlined, color: accent),
+                    labelText: 'Dirección de la API',
+                    hintText: 'https://192.168.1.20:8443',
+                    labelStyle: TextStyle(color: subtleText),
+                    errorMaxLines: 3,
                   ),
-                  errorMaxLines: 3,
                 ),
-              ),
+              ],
+              if (_result case final result? when result.isOnline) ...[
+                const SizedBox(height: AppDesign.gapStandard),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    'Conectado · ${result.scheme.toLowerCase()}://${result.host}:${result.port}',
+                    style: TextStyle(
+                      color: accent,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: AppDesign.gapCompact),
                 Semantics(
@@ -176,8 +219,10 @@ class _ApiAddressDialogState extends State<ApiAddressDialog> {
         actions: [
           TextButton(
             style: TextButton.styleFrom(foregroundColor: subtleText),
-            onPressed: _saving ? null : () => Navigator.of(context).pop(),
-            child: const Text('Cancelar'),
+            onPressed: _saving
+                ? null
+                : () => Navigator.of(context).pop(_result),
+            child: const Text('Cerrar'),
           ),
           FilledButton.icon(
             style: FilledButton.styleFrom(
@@ -187,14 +232,18 @@ class _ApiAddressDialogState extends State<ApiAddressDialog> {
                 borderRadius: BorderRadius.circular(AppDesign.radiusCompact),
               ),
             ),
-            onPressed: _saving ? null : _save,
+            onPressed: _saving ? null : _connect,
             icon: _saving
                 ? const SizedBox.square(
                     dimension: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.check_rounded),
-            label: Text(_saving ? 'Probando…' : 'Probar y guardar'),
+            label: Text(
+              _saving
+                  ? (_automatic ? 'Buscando…' : 'Probando…')
+                  : (_automatic ? 'Buscar servidor' : 'Probar y guardar'),
+            ),
           ),
         ],
       ),

@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import 'api_service.dart';
+import 'api_http.dart';
 
 class NetworkDiagnosticResult {
   final bool isOnline;
@@ -25,46 +25,48 @@ class NetworkDiagnosticResult {
     required this.message,
     this.latencyMs,
   });
+
+  factory NetworkDiagnosticResult.disconnected(String message) =>
+      NetworkDiagnosticResult(
+        isOnline: false,
+        statusText: 'OFFLINE',
+        host: '-',
+        port: '-',
+        scheme: '-',
+        endpoint: '-',
+        message: message,
+      );
 }
 
 class NetworkDiagnosticService {
   const NetworkDiagnosticService();
 
-  Future<NetworkDiagnosticResult> testConnection({Uri? candidate}) async {
-    final endpoint = candidate == null ? '/stats/count' : '/models';
-    final Uri baseUri;
-    try {
-      baseUri = candidate ?? Uri.parse(ApiConfig.baseUrl);
-    } on StateError catch (error) {
-      return NetworkDiagnosticResult(
-        isOnline: false,
-        statusText: 'ERROR',
-        host: '-',
-        port: '-',
-        scheme: '-',
-        endpoint: endpoint,
-        message: error.message,
-      );
-    }
-
+  Future<NetworkDiagnosticResult> testConnection({
+    required String baseAddress,
+    required String apiKey,
+    bool verifyCatalog = false,
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    final endpoint = verifyCatalog ? '/models' : '/stats/count';
+    final baseUri = Uri.parse(baseAddress);
     final stopwatch = Stopwatch()..start();
-    final client = http.Client();
+    final client = createApiClient();
 
     try {
       final uri = baseUri.replace(path: '${baseUri.path}$endpoint');
       final request = http.Request('GET', uri)
-        ..followRedirects = candidate == null
-        ..headers['X-API-KEY'] = ApiConfig.apiKey;
+        ..followRedirects = false
+        ..headers['X-API-KEY'] = apiKey;
 
       final response = await client
           .send(request)
           .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 5));
+          .timeout(timeout);
 
       stopwatch.stop();
 
       if (response.statusCode == 200 &&
-          (candidate == null || _isModelCatalog(response.body))) {
+          (!verifyCatalog || _isModelCatalog(response.body))) {
         return NetworkDiagnosticResult(
           isOnline: true,
           statusText: 'READY',
@@ -80,7 +82,7 @@ class NetworkDiagnosticService {
       }
 
       var serverMessage = 'Servidor respondió ${response.statusCode}';
-      if (candidate != null) {
+      if (verifyCatalog) {
         if (response.statusCode == 401 || response.statusCode == 403) {
           serverMessage = 'La API no aceptó la clave de esta app.';
         } else if (response.statusCode == 200) {

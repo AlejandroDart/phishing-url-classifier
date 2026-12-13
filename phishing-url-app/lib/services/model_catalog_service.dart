@@ -1,14 +1,12 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
-
 import '../models/model_option.dart';
 import 'api_service.dart';
 
 class ModelCatalogService {
   Future<ModelCatalog> fetchModels() async {
-    final response = await http.get(
-      Uri.parse('${ApiConfig.baseUrl}/models'),
+    final response = await ApiConfig.get(
+      Uri.parse('${await ApiConfig.resolveBaseUrl()}/models'),
       headers: const {
         'Content-Type': 'application/json',
         'X-API-KEY': ApiConfig.apiKey,

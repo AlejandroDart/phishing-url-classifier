@@ -32,11 +32,13 @@ El disco de Ubuntu se crea como archivo de UTM. El Mac mantiene su sistema y sus
 
 ## Acceso y comprobaciones
 
-- La API se consume en `https://IP_DEL_MAC:8443` desde la misma red Wi-Fi. El usuario de laboratorio instala el certificado de la CA local en los clientes que deban confiar en esa conexión y configura la URL completa en **Configuración → Configurar IP de la API** en las compilaciones móviles que permiten cambiarla.
+- **Configuración → Conexión con el servidor** ofrece **Automático** y **Manual**. El control **Iniciar demo LinkShield** anuncia `LinkShield Ubuntu` mediante Bonjour (`_linkshield._tcp`) una vez habilitado el acceso HTTPS. La app valida el certificado y el catálogo de modelos antes de guardar una dirección manual o activar un servidor detectado.
+- Para conectarse manualmente desde un teléfono en la misma Wi-Fi, se usa la dirección vigente que muestra el control. La dirección tiene el formato `https://IP_DEL_MAC:8443`. Los emuladores pueden usar el reenvío HTTPS interno al Mac, incluso al cambiar de Wi-Fi.
+- La compilación móvil de laboratorio recibe la CA pública en `LINKSHIELD_CA_BASE64`, codificada en Base64, y la credencial de laboratorio en `API_KEY` mediante un archivo privado pasado a `--dart-define-from-file`. La app limita la confianza de estas conexiones a esa CA. El archivo de compilación y la clave privada de la CA permanecen fuera de Git. Para usar el cliente web desde otro dispositivo, el navegador debe confiar en la CA de laboratorio.
 - El cliente web está en `https://IP_DEL_MAC:8443/app/`. Nginx solicita las credenciales de laboratorio y reenvía sus solicitudes a la API con un encabezado de servicio. La compilación web usa la misma procedencia y no incorpora la clave de la API.
 - Un reenvío SSH autenticado por clave publica el puerto HTTPS en la interfaz Wi-Fi del Mac. El TLS se termina en Nginx, dentro de la VM. PostgreSQL, Ollama y Gunicorn escuchan en la interfaz de bucle local de Ubuntu.
 - Se comprobó desde el Mac el certificado, el acceso al cliente web, el catálogo de 14 modelos y una predicción con explicación. Se verificó la copia de las 15 mediciones de demostración y una consulta a Anita con Ollama operativo. La API raíz también respondió en Safari del simulador iOS.
-- Para arrancar o detener el entorno se usa la VM **LinkShield Ubuntu** en UTM. En el entorno de laboratorio, los servicios `postgresql`, `ollama`, `nginx` y `linkshield-api` se inician con Ubuntu.
+- Los íconos **Iniciar demo LinkShield** y **Detener demo LinkShield** del Mac controlan la VM **LinkShield Ubuntu** y sus emuladores. En el entorno de laboratorio, los servicios `postgresql`, `ollama`, `nginx` y `linkshield-api` se inician con Ubuntu.
 
 ## Secuencia de instalación
 

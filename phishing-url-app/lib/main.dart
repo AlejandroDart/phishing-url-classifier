@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -32,12 +34,23 @@ class _MyAppState extends State<MyApp> {
   final PreferencesService _preferencesService = PreferencesService();
 
   late bool _isDarkMode;
+  late final AppLifecycleListener _lifecycle;
   bool _showSplash = !kIsWeb;
 
   @override
   void initState() {
     super.initState();
     _isDarkMode = widget.initialDarkMode;
+    _lifecycle = AppLifecycleListener(onResume: _refreshConnection);
+    _refreshConnection();
+  }
+
+  void _refreshConnection() => unawaited(ApiConfig.reconnect());
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   Future<void> _toggleTheme() async {
@@ -58,8 +71,9 @@ class _MyAppState extends State<MyApp> {
 
     return ThemeData(
       brightness: brightness,
-      scaffoldBackgroundColor:
-          isDark ? const Color(0xFF030B16) : const Color(0xFFF4F7FB),
+      scaffoldBackgroundColor: isDark
+          ? const Color(0xFF030B16)
+          : const Color(0xFFF4F7FB),
       fontFamily: 'monospace',
       colorScheme: ColorScheme.fromSeed(
         seedColor: primary,
