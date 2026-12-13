@@ -18,8 +18,8 @@ Desde la raíz del repositorio, prepara la carpeta del lanzador y completa [cont
 ```bash
 state="$HOME/Library/Application Support/LinkShield Demo"
 install -d -m 700 "$state"
-install -m 700 servidor/macos/control.sh "$state/control.sh"
-cp -n servidor/macos/control.conf.example "$state/control.conf"
+install -m 700 phishing-url-servidor/macos/control.sh "$state/control.sh"
+cp -n phishing-url-servidor/macos/control.conf.example "$state/control.conf"
 ```
 
 - Obtén `UTM_VM_ID` con `utmctl list` desde la instalación de UTM.
@@ -30,7 +30,7 @@ cp -n servidor/macos/control.conf.example "$state/control.conf"
 Con Xcode instalado, genera ambos controles en el escritorio.
 
 ```bash
-servidor/macos/construir-controles.sh "$HOME/Desktop"
+phishing-url-servidor/macos/construir-controles.sh "$HOME/Desktop"
 ```
 
 ## Apagado y registros

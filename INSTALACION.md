@@ -12,7 +12,7 @@ LinkShield AI integra una aplicación Flutter, una API Flask y un catálogo de m
 - PostgreSQL para habilitar el historial global y las estadísticas.
 - Ollama y un modelo local instalado para las respuestas generativas opcionales de Anita.
 
-El despliegue directo de la máquina virtual en la red local se documenta en la [guía del servidor](servidor/README.md).
+El despliegue directo de la máquina virtual en la red local se documenta en la [guía del servidor](phishing-url-servidor/README.md).
 
 Los comandos parten de la raíz del repositorio, salvo donde se indique otra carpeta. Los ejemplos utilizan el puerto `5058` para la API; cualquier cambio de puerto debe reflejarse en `API_BASE_URL`.
 

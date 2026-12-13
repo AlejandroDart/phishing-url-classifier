@@ -1,7 +1,7 @@
 <div align="center">
   <h1><img src="docs/readme/linkshield.png" alt="LinkShield AI"></h1>
   <p><strong>Analiza enlaces, mensajes y códigos QR con un modelo híbrido explicable.</strong></p>
-  <p><a href="#inicio-rápido">Inicio rápido</a> · <a href="phishing-url-app/README.md">Aplicación</a> · <a href="phishing-url-api/README.md">API</a> · <a href="phishing-url-ai/README.md">Modelos</a> · <a href="servidor/README.md">Servidor</a></p>
+  <p><a href="#inicio-rápido">Inicio rápido</a> · <a href="phishing-url-app/README.md">Aplicación</a> · <a href="phishing-url-api/README.md">API</a> · <a href="phishing-url-ai/README.md">Modelos</a> · <a href="phishing-url-servidor/README.md">Servidor</a></p>
   <p><a href="https://github.com/users/AlejandroDart/projects/1">GitHub Projects</a> · <a href="https://github.com/users/AlejandroDart/projects/1/views/5">Cronograma Gantt</a></p>
 </div>
 
@@ -50,7 +50,7 @@ flowchart LR
 | `phishing-url-ai` | Datos, entrenamiento, evaluación y exportación de modelos | [Modelos de IA](phishing-url-ai/README.md) |
 | `phishing-url-api` | Inferencia, explicabilidad, persistencia y sistema multiagente | [API REST](phishing-url-api/README.md) |
 | `phishing-url-app` | Aplicación Flutter para Android, iOS y navegador | [Aplicación](phishing-url-app/README.md) |
-| `servidor` | Entorno virtualizado y validación del despliegue | [Servidor local](servidor/README.md) |
+| `phishing-url-servidor` | Entorno virtualizado y validación del despliegue | [Servidor local](phishing-url-servidor/README.md) |
 
 La [documentación de Anita](phishing-url-api/MULTIAGENT.md) detalla los agentes, la memoria conversacional, la persistencia y las trazas.
 
@@ -153,7 +153,7 @@ La [guía de la aplicación](phishing-url-app/README.md) detalla qué flujos req
 
 ## Estado del proyecto
 
-LinkShield AI opera en una máquina virtual Ubuntu Server 24.04 LTS ARM64 en UTM. La [guía del servidor](servidor/README.md) describe los servicios, el acceso HTTPS en la red local y las comprobaciones del despliegue.
+LinkShield AI opera en una máquina virtual Ubuntu Server 24.04 LTS ARM64 en UTM. La [guía del servidor](phishing-url-servidor/README.md) describe los servicios, el acceso HTTPS en la red local y las comprobaciones del despliegue.
 
 ## Planificación y seguimiento
 

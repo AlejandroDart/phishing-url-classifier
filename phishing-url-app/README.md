@@ -75,7 +75,7 @@ La URL del backend y la clave se inyectan durante la compilación mediante `dart
 
 Sin configuración se usa `http://127.0.0.1:5000` y no se incluye ninguna clave. No guardes claves reales en el repositorio ni uses una credencial de producción en una compilación distribuida.
 
-En **Configuración → Conexión con el servidor** puedes detectar el servidor Ubuntu en la red o ingresar su IP manualmente. La [guía del servidor](../servidor/README.md) explica los valores de compilación y la validación HTTPS para ambos modos.
+En **Configuración → Conexión con el servidor** puedes detectar el servidor Ubuntu en la red o ingresar su IP manualmente. La [guía del servidor](../phishing-url-servidor/README.md) explica los valores de compilación y la validación HTTPS para ambos modos.
 
 ## Ejecución
 

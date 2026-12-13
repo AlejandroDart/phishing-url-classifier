@@ -46,7 +46,7 @@ SQL
 Confirma que las cuatro migraciones se aplicaron antes de habilitar la API. Extrae el paquete ARM64 de Ollama en `/opt/linkshield/ollama`, conservando su estructura para que el ejecutable quede en `/opt/linkshield/ollama/bin/ollama`. La VM de referencia usa la versión 0.40.22. [Distribución ARM64 y versiones de Ollama](https://github.com/ollama/ollama/releases/tag/v0.40.22)
 
 ```bash
-sudo install -m 644 servidor/ubuntu/ollama.service /etc/systemd/system/ollama.service
+sudo install -m 644 phishing-url-servidor/ubuntu/ollama.service /etc/systemd/system/ollama.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now ollama
 /opt/linkshield/ollama/bin/ollama pull qwen3:4b-instruct
@@ -85,8 +85,8 @@ Guarda el directorio de la CA en tu respaldo privado. Distribuye a los clientes 
 
 ```bash
 sudo install -d -m 0750 -o root -g www-data /etc/linkshield
-sudo install -m 600 servidor/ubuntu/api.env.example /etc/linkshield/api.env
-sudo install -m 600 servidor/ubuntu/web-api-secret.conf.example /etc/linkshield/web-api-secret.conf
+sudo install -m 600 phishing-url-servidor/ubuntu/api.env.example /etc/linkshield/api.env
+sudo install -m 600 phishing-url-servidor/ubuntu/web-api-secret.conf.example /etc/linkshield/web-api-secret.conf
 sudoedit /etc/linkshield/api.env
 sudoedit /etc/linkshield/web-api-secret.conf
 sudo htpasswd -c /etc/linkshield/web.htpasswd linkshield
@@ -110,13 +110,13 @@ Copia el contenido de `build/web/` a `/var/www/linkshield/app/` en la VM. Si vas
 Desde la raíz del repositorio en Ubuntu, instala los servicios.
 
 ```bash
-sudo install -m 644 servidor/ubuntu/avahi-daemon.conf /etc/avahi/avahi-daemon.conf
-sudo install -m 644 servidor/ubuntu/linkshield.service /etc/avahi/services/linkshield.service
-sudo install -m 755 servidor/ubuntu/linkshield-renovar-red /usr/local/sbin/linkshield-renovar-red
-sudo install -m 644 servidor/ubuntu/linkshield-renovar-red.service \
-  servidor/ubuntu/linkshield-renovar-red.timer servidor/ubuntu/linkshield-api.service \
+sudo install -m 644 phishing-url-servidor/ubuntu/avahi-daemon.conf /etc/avahi/avahi-daemon.conf
+sudo install -m 644 phishing-url-servidor/ubuntu/linkshield.service /etc/avahi/services/linkshield.service
+sudo install -m 755 phishing-url-servidor/ubuntu/linkshield-renovar-red /usr/local/sbin/linkshield-renovar-red
+sudo install -m 644 phishing-url-servidor/ubuntu/linkshield-renovar-red.service \
+  phishing-url-servidor/ubuntu/linkshield-renovar-red.timer phishing-url-servidor/ubuntu/linkshield-api.service \
   /etc/systemd/system/
-sudo install -m 644 servidor/ubuntu/linkshield.nginx.conf /etc/nginx/sites-available/linkshield
+sudo install -m 644 phishing-url-servidor/ubuntu/linkshield.nginx.conf /etc/nginx/sites-available/linkshield
 sudo ln -s /etc/nginx/sites-available/linkshield /etc/nginx/sites-enabled/linkshield
 sudo nginx -t
 sudo systemctl daemon-reload
